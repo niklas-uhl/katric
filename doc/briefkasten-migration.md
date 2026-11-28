@@ -500,10 +500,14 @@ The grid already scales this way today (`baseline_26_11_20`, 192 -> 3072: permut
    candidate stands.
    **`briefkasten-bound-candidate-large_26_11_27`** (2 iterations, global phase mean; C = 8 off / C = 4 both / C = 2
    both): RGG perm 1536 5.75 / 5.92 / 6.01 s, 3072 6.23 / 6.28 / 6.32 s; RMAT 1536 39.06 / 38.73 / 39.66 s, 3072
-   63.25 / 62.05 / 62.64 s (6144 not back yet). Within +-3 % (RGG's spread between iterations is that large), no
-   trend with p: katric stays indifferent to the window. Busiest rank's buffers 708 / 414 / 262 (RGG 1536), 937 / 567
-   / 369 (RGG 3072), 606 / 394 / 294 (RMAT 1536), 698 / 496 / 367 (RMAT 3072), i.e. 33-66 % of the pool ceiling
-   (1527 / 719 / 403 at 1536, 2135 / 1007 / 563 at 3072); the average rank uses 165-421.
+   63.25 / 62.05 / 62.64 s, 6144 81.06 / 80.84 / 81.23 s; RGG perm 6144 6.91 / 6.40 / 6.53 s (-7 / -5 %, both
+   iterations within 0.1 s of each other, one job). Within +-3 % up to 3072 (RGG's spread between iterations is that
+   large), RMAT equal at 6144, RGG at 6144 the smaller windows faster: katric is indifferent to the window or gains
+   from a smaller one, and nothing breaks at 6144. Busiest rank's buffers 708 / 414 / 262 (RGG 1536), 937 / 567
+   / 369 (RGG 3072), 1408 / 805 / 536 (RGG 6144), 606 / 394 / 294 (RMAT 1536), 698 / 496 / 367 (RMAT 3072), 1198 /
+   803 / 572 (RMAT 6144), i.e. 33-72 % of the pool ceiling (1527 / 719 / 403 at 1536, 2135 / 1007 / 563 at 3072,
+   3009 / 1421 / 793 at 6144); the average rank uses 165-421. Redirect overdraft grows with p like the ceiling
+   (RGG C = 8 542 / 765 / 1086 buffers at 1536 / 3072 / 6144), well inside it; no send capacity waits.
    KaCCv2 `briefkasten-window-mechanism` at 1536 (lake-lanier, 3 iterations, median cc): C = 8 off 3.86 s, C = 4 off
    4.02 s (+4 %), C = 8 both 3.92 s (+1.6 %; one slow first iteration, mean +4 %), C = 4 both 4.02 s (+4 %). The +9 %
    of the single -large job at 1536 does not repeat; the window costs ~4 % at 1536 as at 768, and nothing at 3072.
@@ -524,6 +528,19 @@ The grid already scales this way today (`baseline_26_11_20`, 192 -> 3072: permut
    direct case at large p (C B p of inbound credit, mostly idle), not the grid. **Not pursued for the grid; fixed
    C = 8 stays.** Open: direct sending at large p, where the budget would cut the C B p of inbound credit (what MPI
    may have to buffer) if the idle links really are idle.
+   **`briefkasten-direct-budget_26_11_27`** (direct, 1 iteration, global phase; fixed C = 8 / budget 2 / budget 4,
+   windows <= 8): RGG perm 3072 4.89 / 5.06 / 4.98 s (+3.5 / +1.9 %), 6144 8.36 / 12.76 / 11.43 s (+53 / +37 %); RMAT
+   3072 99.2 / 146.4 / 125.7 s (+48 / +27 %), 6144 221.5 s for C = 8, both budget runs killed by the 360 s
+   `I_MPI_JOB_TIMEOUT` (C = 8's whole run took 297 s). **The budget costs time with direct sending too, more with p
+   and the tighter the budget.** The links are not idle enough: budget 4 grows every link to its full share at once
+   (window_grows = 2 p per rank, no shrinks) and stays at 88-94 % of the budget (peak inbound credit 5.5 / 5.9 M of
+   6.3 M elements at 3072); budget 2 never grows (2 B p is the initial window). With windows of 2 or 4 the senders
+   wait for grants: grants 2.7x / 1.8x (RGG 3072), 2.2x / 1.6x (RMAT 3072), parked for credit 6x / 5x on RGG 6144,
+   polls up to +68 %. And there is nothing to save: peak RSS is the same in all arms (busiest rank RGG 613 / 610 /
+   612 MiB at 3072, 623 / 619 / 618 at 6144; RMAT 4.26 GiB at 3072), so the C B p of granted credit (96 / 192 MiB at
+   3072 / 6144) does not turn into memory MPI holds. **Rejected for direct sending as well**; with direct sending the
+   memory at large p is the per-peer buffers (allocated_buffers = p on RGG, 2 p on RMAT), which is what the grid
+   removes.
    **Head-of-line switches (BriefKAsten exp/credit-budget 288781b), `briefkasten-hol_26_11_27`** (768, both switches):
    the delivery window (`--delivery-credit-buffers`: links that are only delivered over, proxy -> final receiver, get
    a larger window; the proxy's bound depends only on the window of the proxied links, so C = 4 keeps 11 p' + 16) and
