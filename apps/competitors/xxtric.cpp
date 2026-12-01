@@ -7,11 +7,13 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <caliper/cali.h>
 #include <kagen.h>
-#include <kamping/v2/comm.hpp>
 #include <mpi.h>
+#include <kamping/v2/comm.hpp>
 
 #include "./convert.h"
 #include "katric/config.h"
@@ -29,13 +31,17 @@ using xxtric::MPI_GRAPH_TYPE;
 
 /// The native input is xxtric's Graph as its binary reader
 /// (BinaryEdgeList::read) builds it, the same as TriC's: a 1D vertex
-/// distribution, local CSR with global ids, sorted neighbourhoods, and the
-/// per-edge state edge_stat_.
+/// distribution, local CSR with global ids, and the per-edge state edge_stat_.
+/// It needs sorted neighbourhoods, KaGen's are not, so the sort is its
+/// preprocessing here (timed, as KaTric's own sort and TriC's).
 ///
-/// Each run constructs TriangleCounting (region `preprocessing`: edge ranges,
-/// the local counting, buffer sizing) and calls count() (region `counting`).
-/// count() accumulates into its object, so every run constructs a new one. It
-/// marks edges as done in the graph's edge_stat_, which reset() rebuilds.
+/// Each run sorts the neighbourhoods (region `preprocessing/sorting`),
+/// constructs TriangleCounting (region `preprocessing`: edge ranges, the local
+/// counting, buffer sizing) and calls count() (region `counting`). count()
+/// accumulates into its object, so every run constructs a new one. It marks
+/// edges as done in the graph's edge_stat_. reset() restores KaGen's order of
+/// the neighbourhoods (from a copy kept since ingest()) and rebuilds
+/// edge_stat_.
 class XxtricAlgorithm final : public AbstractAlgorithm {
 public:
   XxtricAlgorithm(Config const& conf, kamping::v2::comm_view comm)
@@ -43,7 +49,7 @@ public:
 
   void ingest(kagen::Graph&& input) override {
     auto const distribution = competitors::vertex_distribution(input, comm_);
-    auto csr = competitors::sorted_csr(input);
+    auto csr = competitors::csr(input);
     input = kagen::Graph{};
     auto const local_vertices = static_cast<GraphElem>(csr.xadj.size() - 1);
     auto const local_edges = static_cast<GraphElem>(csr.adjncy.size());
@@ -54,12 +60,13 @@ public:
                                      distribution.back(), global_edges, comm_);
     graph_->repart(distribution);
     graph_->edge_indices_ = std::move(csr.xadj);
-    for (std::size_t i = 0; i < csr.adjncy.size(); ++i) {
-      graph_->edge_list_[i].tail_ = csr.adjncy[i];
-    }
+    input_heads_ = std::move(csr.adjncy);
   }
 
   void reset() override {
+    for (std::size_t i = 0; i < input_heads_.size(); ++i) {
+      graph_->edge_list_[i].tail_ = input_heads_[i];
+    }
     graph_->edge_stat_.clear();
     graph_->edge_stat_.reserve(graph_->edge_list_.size());
     for (Edge const& edge : graph_->edge_list_) {
@@ -72,6 +79,11 @@ public:
     std::optional<xxtric::TriangleCounting> counting;
     {
       CALI_CXX_MARK_SCOPE("preprocessing");
+      {
+        CALI_CXX_MARK_SCOPE("sorting");
+        competitors::sort_neighbourhoods(graph_->edge_indices_,
+                                         graph_->edge_list_);
+      }
       counting.emplace(graph_.get(),
                        static_cast<GraphElem>(conf_.xxtric_buffer_size));
     }
@@ -90,6 +102,8 @@ private:
   Config const& conf_;
   MPI_Comm comm_;
   std::unique_ptr<Graph> graph_;
+  /// the neighbourhoods in KaGen's order (global ids)
+  std::vector<GraphElem> input_heads_;
   std::size_t triangle_count_ = 0;
 };
 

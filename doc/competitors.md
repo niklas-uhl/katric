@@ -279,7 +279,8 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
 - **Fork:** `niklas-uhl/xxtric`, branch `katric` on `sg0/xxtric` main `eb797a3`: INTERFACE target `xxtric::xxtric`
   (MPI, C++20), the CPU path (`deftypes`, `utils`, `graph`, `xxtric.hpp`) inline-safe, self-contained and in
   `namespace xxtric`. CUDA variants, `main.cpp` and Makefiles untouched and unbuilt.
-- **Native input, regions, `reset()`:** as TriC's buffered variants (same `Graph`, `edge_stat_` rebuilt).
+- **Native input, regions, `reset()`:** as TriC's buffered variants (same `Graph`, `edge_stat_` rebuilt; the sort in
+  `preprocessing/sorting`, KaGen's order restored in `reset()`).
   `--xxtric-buffer-size` defaults to its `-1` (2 × ghost entries, no cap).
 - **Fixed as on TriC** (marked `// katric:`): degree-0 vertices read `edge e1-1` out of range (RMAT aborted); the
   buffer shrank to 2 with one remote wedge and `count()` never ended (`triangle.metis` on 4 ranks);
