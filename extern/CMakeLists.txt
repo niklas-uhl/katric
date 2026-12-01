@@ -249,6 +249,16 @@ if(KATRIC_BUILD_APPS)
   FetchContent_MakeAvailable(cmake_git_version_tracking)
 endif()
 
+# Competitors (doc/competitors.md): forks with a branch `katric` that provides a library target.
+if(KATRIC_COMPETITOR_TRIC)
+  FetchContent_Declare(
+    tric
+    GIT_REPOSITORY https://github.com/niklas-uhl/tric
+    GIT_TAG f1dec08186333a765985f6d2837cca0254bdb593 # katric (on sg0/tric master 6939dbe, archived 2026-10)
+    SYSTEM EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(tric)
+endif()
+
 if(KATRIC_BUILD_TESTS)
   # Only register MPI tests with rank counts this machine can run, instead of oversubscribing. A cache entry, so that
   # tests/ sees it (a normal variable would only live in this directory scope).
