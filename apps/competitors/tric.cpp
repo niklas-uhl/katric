@@ -6,11 +6,13 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <caliper/cali.h>
 #include <kagen.h>
-#include <kamping/v2/comm.hpp>
 #include <mpi.h>
+#include <kamping/v2/comm.hpp>
 
 #include "./convert.h"
 #include "katric/config.h"
@@ -31,14 +33,17 @@ using tric::MPI_GRAPH_TYPE;
 
 /// The native input is TriC's own Graph as its binary file reader
 /// (BinaryEdgeList::read) builds it: a 1D vertex distribution, local CSR with
-/// global ids, sorted neighbourhoods (check_edgelist() relies on that).
+/// global ids. Its binary files are sorted offline, but KaGen's neighbourhoods
+/// are not, so the sort that check_edgelist() relies on is TriC's
+/// preprocessing here (timed, as KaTric's own sort).
 ///
-/// Each run constructs the variant's Triangulate* object (region
-/// `preprocessing`: TriC sizes its buffers and exchanges edge ranges) and calls
-/// count() (region `counting`). count() is not re-entrant (it accumulates into
-/// the object), so every run constructs a new one. The graph itself stays
-/// untouched except for the buffered variants' per-edge state, which reset()
-/// rebuilds.
+/// Each run sorts the neighbourhoods and constructs the variant's Triangulate*
+/// object (region `preprocessing`, with the sort in `sorting`: TriC sizes its
+/// buffers and exchanges edge ranges) and calls count() (region `counting`).
+/// count() is not re-entrant (it accumulates into the object), so every run
+/// constructs a new one. reset() restores KaGen's order of the neighbourhoods
+/// (from a copy kept since ingest(), so later runs do not get sorted input)
+/// and rebuilds the buffered variants' per-edge state.
 class TricAlgorithm final : public AbstractAlgorithm {
 public:
   TricAlgorithm(Config const& conf, kamping::v2::comm_view comm)
@@ -46,7 +51,7 @@ public:
 
   void ingest(kagen::Graph&& input) override {
     auto const distribution = competitors::vertex_distribution(input, comm_);
-    auto csr = competitors::sorted_csr(input);
+    auto csr = competitors::csr(input);
     input = kagen::Graph{};
     auto const local_vertices = static_cast<GraphElem>(csr.xadj.size() - 1);
     auto const local_edges = static_cast<GraphElem>(csr.adjncy.size());
@@ -57,12 +62,13 @@ public:
                                      distribution.back(), global_edges, comm_);
     graph_->repart(distribution);
     graph_->edge_indices_ = std::move(csr.xadj);
-    for (std::size_t i = 0; i < csr.adjncy.size(); ++i) {
-      graph_->edge_list_[i].tail_ = csr.adjncy[i];
-    }
+    input_heads_ = std::move(csr.adjncy);
   }
 
   void reset() override {
+    for (std::size_t i = 0; i < input_heads_.size(); ++i) {
+      graph_->edge_list_[i].tail_ = input_heads_[i];
+    }
     // the buffered variants mark edges as done in the graph's edge_stat_
     if (conf_.tric_variant != TricVariant::plain) {
       graph_->edge_stat_.clear();
@@ -81,11 +87,12 @@ public:
         count<tric::TriangulateAggrFatCompressed>();
         break;
       case TricVariant::buffered:
-        count<tric::TriangulateAggrBuffered>(buffer_size, conf_.tric_sparse_ranges);
+        count<tric::TriangulateAggrBuffered>(buffer_size,
+                                             conf_.tric_sparse_ranges);
         break;
       case TricVariant::hash2:
         count<tric::TriangulateAggrBufferedHash2>(buffer_size,
-                                             conf_.tric_sparse_ranges);
+                                                  conf_.tric_sparse_ranges);
         break;
       case TricVariant::inrecv:
         count<tric::TriangulateAggrBufferedInrecv>(buffer_size);
@@ -103,6 +110,11 @@ private:
     std::optional<Triangulate> triangulate;
     {
       CALI_CXX_MARK_SCOPE("preprocessing");
+      {
+        CALI_CXX_MARK_SCOPE("sorting");
+        competitors::sort_neighbourhoods(graph_->edge_indices_,
+                                         graph_->edge_list_);
+      }
       triangulate.emplace(graph_.get(), args...);
     }
     {
@@ -115,6 +127,8 @@ private:
   Config const& conf_;
   MPI_Comm comm_;
   std::unique_ptr<Graph> graph_;
+  /// the neighbourhoods in KaGen's order (global ids)
+  std::vector<GraphElem> input_heads_;
   std::size_t triangle_count_ = 0;
 };
 

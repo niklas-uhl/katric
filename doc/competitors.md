@@ -34,6 +34,11 @@ competitor, and a factory that switches on `--algorithm`. KaCCv2's weak spots, a
    - `total` covers everything after that: the competitor's preprocessing (graph construction, ordering,
      distribution) and its counting. Where the code allows, it is split into Caliper sub-regions `preprocessing` and
      `counting`.
+   - KaTric's split is the same: its `total` starts at the KaGen graph, so `input_graph` (handles, ghosts),
+     `primary_load_balancing` and `preprocessing` (degree exchange, orientation, sorting) are its preprocessing, the
+     rest its counting. `stages()` in `eval/katric_eval.py` maps both to "preprocessing" / "counting".
+   - No adapter gets sorted neighbourhoods in `ingest` (KaGen's are not); a competitor that needs them sorts in
+     `preprocessing`.
    - `counting` alone gives the paper's numbers again. HavoqGT's `total` will be much worse than in the paper, which
      left out its preprocessing.
 3. **Competitors:** TriC, HavoqGT, TriPoll/YGM, Tom2D, CombBLAS (masked SpGEMM), LCC (Strausz et al.) and GRAPE
@@ -68,7 +73,7 @@ competitor, and a factory that switches on `--algorithm`. KaCCv2's weak spots, a
 - [x] Competitor-specific options (`--tric-variant`, `--tric-buffer-size`, ...), under a help group per competitor
       (`->group()`, not `add_option_group()`: `option_values()` would not see the options of a named option group).
       They land in `conf.options`, so Adiak records them as `config.*`
-- [ ] (started: vertex distribution, sorted CSR) `apps/competitors/convert.h` converts the `kagen::Graph` into a global edge list, a CSR with 64-bit global ids,
+- [ ] (started: vertex distribution, CSR, neighbourhood sort for `preprocessing`) `apps/competitors/convert.h` converts the `kagen::Graph` into a global edge list, a CSR with 64-bit global ids,
       or the vertex distribution (`kagen::BuildVertexDistribution`). It uses KaGen's own builders where they fit and
       never assumes sorted neighbourhoods
 - [ ] Each adapter's constructor checks its constraints and aborts with a clear message:
@@ -257,7 +262,10 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   no `main`, no KaGen, header globals `inline`, `AGGR_BUFR` always defined (`Graph` then has `edge_stat_`, so all
   variants coexist in one TU), and the bug fixes below marked `// katric:`.
 - **Native input:** TriC's `Graph` as its binary reader (`BinaryEdgeList::read`) builds it: 1D vertex distribution
-  (KaGen's), local CSR with 64-bit global ids, **sorted** neighbourhoods. Sorting happens in `ingest`.
+  (KaGen's), local CSR with 64-bit global ids. TriC needs **sorted** neighbourhoods (its binary files are sorted
+  offline), KaGen's are not, so the sort is TriC's preprocessing: timed, region `preprocessing/sorting`, as KaTric's
+  own sort (user decision 2026-12-01). `reset()` restores KaGen's order from a copy kept since `ingest`, so later
+  iterations do not get sorted input.
 - **Regions:** `preprocessing` constructs the variant's `Triangulate*` object (buffer sizing; for the buffered variants
   also the `erange_` allreduce and the local counting). `counting` is `count()`. `count()` accumulates into its
   object, so every run constructs a new one; `clear()` (TriC's own free) runs at the end of `total`.
