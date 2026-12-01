@@ -173,6 +173,7 @@ COMPETITORS = {
     "tric": ("TriC", "tric-variant"),
     "xxtric": ("xxtric", None),
     "havoqgt": ("HavoqGT", None),
+    "lcc": ("LCC", None),
 }
 
 
