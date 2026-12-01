@@ -91,7 +91,7 @@ enum class Receiver {
 /// What runs, `--algorithm`: KaTric, or a competitor behind the same
 /// interface (apps/competitors/, each only with its CMake option
 /// KATRIC_COMPETITOR_<NAME>, doc/competitors.md).
-enum class Algorithm { katric, tric, havoqgt, xxtric, lcc };
+enum class Algorithm { katric, tric, havoqgt, xxtric, lcc, tripoll };
 /// TriC's counting variant, `--tric-variant`: the classes from TriC's main.cpp
 /// (plain is its default build, buffered is `-DAGGR_BUFR`, hash2 is
 /// `-DAGGR_HASH2`, inrecv is `-DAGGR_BUFR_INRECV`).
@@ -102,6 +102,19 @@ enum class TricVariant {
   inrecv,    ///< TriangulateAggrBufferedInrecv (inbufastric.hpp): counts
              ///< each triangle once (precedence by vertex id), the variant
              ///< TriC's README recommends
+};
+
+/// TriPoll's counting algorithm, `--tripoll-variant` (its tc_push_only and
+/// tc_push_pull).
+enum class TripollVariant {
+  push_only,  ///< every wedge's truncated adjacency list is pushed to q
+  push_pull,  ///< hubs' adjacency lists are pulled once per rank instead
+};
+/// YGM's message routing, `--tripoll-routing` (its YGM_COMM_ROUTING).
+enum class TripollRouting {
+  none,  ///< direct to the destination rank (YGM's default)
+  nr,    ///< node-remote: through one rank of the destination node
+  nlnr,  ///< node-local, then node-remote
 };
 
 struct Config {
@@ -187,6 +200,10 @@ struct Config {
   /// katric switch (off: as published, no effect): LCC's cache sizes from
   /// lcc_cache_size take effect
   bool lcc_apply_cache_size = false;
+  /// TriPoll: push-pull (the paper's algorithm, all its results) or push-only
+  TripollVariant tripoll_variant = TripollVariant::push_pull;
+  /// TriPoll: YGM's routing scheme
+  TripollRouting tripoll_routing = TripollRouting::none;
 
   bool pseudo2core = false;
   /// Global phase: each rank gets only the part of N+(v) from its first

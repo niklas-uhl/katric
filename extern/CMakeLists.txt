@@ -284,6 +284,15 @@ if(KATRIC_COMPETITOR_HAVOQGT)
     SYSTEM EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(havoqgt)
 endif()
+if(KATRIC_COMPETITOR_TRIPOLL)
+  # The fork pins YGM (master) and cereal by SHA and takes spdlog and Boost from here when they exist.
+  FetchContent_Declare(
+    tripoll
+    GIT_REPOSITORY https://github.com/niklas-uhl/tripoll
+    GIT_TAG 437572c8b809e23fa1d1e4cb60872921a3e5d868 # katric (on LLNL/tripoll main ccfe8a0)
+    SYSTEM EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(tripoll)
+endif()
 
 if(KATRIC_BUILD_TESTS)
   # Only register MPI tests with rank counts this machine can run, instead of oversubscribing. A cache entry, so that
