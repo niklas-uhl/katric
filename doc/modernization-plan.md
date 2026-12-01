@@ -198,6 +198,21 @@ instead re-reads or regenerates the input in every iteration (`--cache-input non
       and `experiments/run_shmem.sh` (`a5328cf`)
 - [ ] Add a GitHub Actions job that builds and runs the tests
 - [ ] Rewrite the README: presets, kaval usage, `--kagen_option_string`
+- [ ] Early exits without `MPI_Finalize` + `std::exit`. `std::exit` skips the destructors in `main`, so
+      `kamping::v2::environment` never finalizes. That is why `CLI11_PARSE_MPI` (`apps/parse_parameters.h`, for
+      `--help` and parse errors) and the validation errors in `apps/parse_config.cpp` call `MPI_Finalize` by hand.
+      The competitor stack adds two more of these. Fix: report the exit to `main`, which returns the code so that
+      `env` finalizes. Two ways:
+  - **An exception** (preferred, user idea 2026-12-01), e.g. `struct ExitRequest { int code; }`, thrown by
+    `parse_config` and caught in `main` around everything after `env`. `parse_config` and the macro keep their
+    signatures. `main` must catch it: if an exception goes uncaught, `std::terminate` runs without guaranteed
+    unwinding, and nothing finalizes.
+  - Or `parse_config` returns `std::expected<Config, int>`.
+  - Only for errors that all ranks hit together, like these: the configuration is the same everywhere, so every
+    rank throws, and the finalize stays collective. An error on one rank alone still needs `MPI_Abort`.
+  - Related: the adapters' constructors throw `std::runtime_error` (wrong communicator, rank placement, square
+    p); this is uncaught today and ends in `std::terminate`. If these checks are collective, the same catch in
+    `main` can print them and return 1.
 
 ## Where katric should do better than the reference projects
 
