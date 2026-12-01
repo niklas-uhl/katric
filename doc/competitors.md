@@ -274,6 +274,19 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
 - **Validation:** `--verify --iterations 2` at 1, 2, 4 ranks: triangle, hiv, com-amazon, RGG2D, RHG, GNM, RMAT; 16
   ctests incl. `--havoqgt-stats`.
 
+### xxtric: findings (2026-11-24)
+
+- **Fork:** `niklas-uhl/xxtric`, branch `katric` on `sg0/xxtric` main `eb797a3`: INTERFACE target `xxtric::xxtric`
+  (MPI, C++20), the CPU path (`deftypes`, `utils`, `graph`, `xxtric.hpp`) inline-safe, self-contained and in
+  `namespace xxtric`. CUDA variants, `main.cpp` and Makefiles untouched and unbuilt.
+- **Native input, regions, `reset()`:** as TriC's buffered variants (same `Graph`, `edge_stat_` rebuilt).
+  `--xxtric-buffer-size` defaults to its `-1` (2 × ghost entries, no cap).
+- **Fixed as on TriC** (marked `// katric:`): degree-0 vertices read `edge e1-1` out of range (RMAT aborted); the
+  buffer shrank to 2 with one remote wedge and `count()` never ended (`triangle.metis` on 4 ranks);
+  `Graph::operator delete` called `free()` on memory from `operator new` (removed).
+- **Validation:** `--verify --iterations 2` at 1, 2, 4 ranks, default buffer and `--xxtric-buffer-size 8000`:
+  triangle, hiv, com-amazon, RGG2D, RHG, GNM, RMAT. ctests `katric.<graph>.xxtric[-buffer-size].<p>cores`.
+
 ### TriC: findings (2026-11-21, rebased 2026-11-24)
 
 - **Rebase (2026-11-24):** `katric` = upstream `6939dbe` + library target + fixes + `namespace tric` (all headers;
