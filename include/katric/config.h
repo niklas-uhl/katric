@@ -116,34 +116,6 @@ struct Config {
   /// default). With the grid it also sets the proxy's reserve: a proxy holds up
   /// to a window from every peer.
   std::size_t credit_buffers = 8;
-  /// BriefKAsten EXPERIMENT (pin exp/pool-fix-switch, temporary): the pool
-  /// handling from before the fix (BriefKAsten #29 / #30), for an A/B in one
-  /// binary (`briefkasten-pool-ab`)
-  bool legacy_pool = false;
-  /// BriefKAsten EXPERIMENT (pin exp/drain-policy, temporary): the pool fix without #29's overflow erase (the
-  /// entry is kept and its moved-from shell dropped); with legacy_pool the legacy handling minus the leak
-  bool drop_shells = false;
-  /// BriefKAsten EXPERIMENT (pin exp/split-forwarding, temporary): a grid
-  /// proxy keeps forwarded messages in buffers of their own (no shared
-  /// buffers, no #30 pause), and grants only within the exact redirect limit;
-  /// for the simpler reserve bound (`briefkasten-split-forwarding`)
-  bool separate_forwarding = false;
-  bool exact_redirect_limit = false;
-  /// BriefKAsten EXPERIMENT (pin exp/credit-budget): credit budget per rank in
-  /// buffers per peer; 0: fixed windows of credit_buffers. Otherwise links
-  /// start at two buffers and grow up to credit_buffers within the budget.
-  std::size_t credit_budget = 0;
-  /// BriefKAsten EXPERIMENT (pin exp/credit-budget): window of delivery
-  /// links (proxy -> final receiver) in buffers; 0: credit_buffers. The
-  /// proxy's bound depends only on credit_buffers.
-  std::size_t delivery_credit_buffers = 0;
-  /// BriefKAsten EXPERIMENT (pin exp/credit-budget): above 3/4 of the
-  /// redirect limit, a proxy withholds first from the feeders of the
-  /// congestion (needs --exact-redirect-limit)
-  bool feeder_first = false;
-  /// BriefKAsten EXPERIMENT (pin exp/credit-budget): grants due after 1/d of
-  /// the window (2: half, the default)
-  std::size_t grant_divisor = 2;
   Receiver receiver = Receiver::persistent;
   /// BriefKAsten: poll only on every n-th sender vertex (1: on every one, as
   /// the legacy queue); BriefKAsten polls on every call anyway while buffers

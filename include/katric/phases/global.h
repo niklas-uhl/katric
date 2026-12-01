@@ -214,21 +214,9 @@ inline auto briefkasten_config(Config const& conf) -> briefkasten::Config {
   briefkasten::Config config;
   config.local_threshold_bytes = conf.buffer_size;
   config.num_request_slots = conf.request_slots;
-  config.bounded_pool = !conf.legacy_pool;
   // messages larger than a buffer occur (a vertex's out-neighborhood: RMAT ~25 KB at 768 cores); BriefKAsten
   // makes them opt-in, since the large-message receive costs every poll an extra probe
   config.allow_large_messages = true;
-  config.drop_shells = conf.drop_shells;
-  config.separate_forwarding = conf.separate_forwarding;
-  config.exact_redirect_limit = conf.exact_redirect_limit;
-  config.feeder_first = conf.feeder_first;
-  config.grant_divisor = conf.grant_divisor;
-  if (conf.delivery_credit_buffers > 0) {
-    config.num_delivery_credit_buffers = conf.delivery_credit_buffers;
-  }
-  if (conf.credit_budget > 0) {
-    config.credit_budget_buffers = conf.credit_budget;
-  }
   config.num_credit_buffers = conf.flow_control ? conf.credit_buffers : 0;
   return config;
 }
@@ -324,52 +312,18 @@ void report_briefkasten_counters(Queue const& queue,
   // aggregation buffers allocated at the end (the pool never frees one): the buffer memory, with the pool cap
   add("allocated_buffers", queue.num_allocated_buffers());
   add("max_aggregation_buffers", queue.max_num_aggregation_buffers());
-  // per-rank constants to compare peak_reserve_buffers with: the reserve size above which own posts wait (one
-  // buffer per peer), the reserve bound, and the most buffers forwarded payload alone can occupy (2 per buffer of
-  // redirect_high_water plus one partial per peer; the ceiling minus 2 per peer, the send slots and 2). A peak
-  // above the last one needs own payload in the reserve. With separate_forwarding (no pause, no own payload in
-  // the reserve) the ceiling is that bound.
-  auto const pause_threshold = queue.reserve_pause_threshold();
-  auto const ceiling = queue.redirect_pool_ceiling();
-  add("reserve_pause_threshold", pause_threshold);
-  add("redirect_pool_ceiling", ceiling);
-  add("reserve_forwarded_only_max",
-      queue.config().separate_forwarding
-          ? ceiling
-          : ceiling - (2 * pause_threshold) - queue.config().num_request_slots - 2);
-  // forwarded buffers the termination drain left in place (no credit or slot), separate_forwarding only
+  // the reserve bound of a proxy (with separate forwarding buffers, the default, only forwarded payload enters the
+  // reserve), to compare peak_reserve_buffers with
+  add("redirect_pool_ceiling", queue.redirect_pool_ceiling());
+  // forwarded buffers the termination drain left in place (no credit or slot)
   add("drain_forward_deferred", queue.num_drain_forward_deferred());
-  add("dropped_shells", queue.num_dropped_shells());
-  // flow control at proxies: grants sent, withheld (retries included) and withhold episodes (first withhold until
-  // the grant goes out), and the link-microseconds due grants were held back (use sum and max over ranks)
+  // flow control at proxies: grants sent and withheld (retries included)
   add("grants_sent", queue.num_grants_sent());
   add("grants_withheld", queue.num_grants_withheld());
-  add("withhold_episodes", queue.num_withhold_episodes());
-  add("withheld_us", static_cast<std::size_t>(queue.withheld_seconds() * 1e6));
-  add("max_withheld_us", static_cast<std::size_t>(queue.max_withheld_seconds() * 1e6));
-  // DIAGNOSTIC (BriefKAsten exp/split-forwarding 9a7e264): what holds the redirect budget (redirect_limit
-  // elements) when a proxy starts withholding, summed over the samples (divide by withhold_samples): credit
-  // granted to proxied peers and unused, forwarded elements filling a buffer, parked without credit, parked
-  // without a send slot, in flight
-  add("redirect_limit", queue.max_num_redirect_elements());
-  // credit budget (exp/credit-budget): the budget in elements (0: fixed windows), window grows / halvings, and the
-  // most credit outstanding on all inbound links at once (what could arrive unasked; use the max over ranks)
-  add("credit_budget", queue.credit_budget_elements());
-  add("window_grows", queue.num_window_grows());
-  add("window_shrinks", queue.num_window_shrinks());
-  add("peak_inbound_credit", queue.peak_inbound_credit());
-  add("feeder_withholds", queue.num_feeder_withholds());
   // peak resident set of the process so far (KiB on Linux), including what MPI buffered for unexpected messages
   rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
   add("peak_rss_kib", static_cast<std::size_t>(usage.ru_maxrss));
-  add("withhold_samples", queue.num_withhold_samples());
-  auto const& withhold = queue.withhold_sum();
-  add("withhold_credit_sum", withhold.credit);
-  add("withhold_filling_sum", withhold.filling);
-  add("withhold_parked_credit_sum", withhold.parked_credit);
-  add("withhold_parked_slot_sum", withhold.parked_slot);
-  add("withhold_in_flight_sum", withhold.in_flight);
 }
 
 /// The global phase: sends the message of every local vertex v with cut edges

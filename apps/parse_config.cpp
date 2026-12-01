@@ -157,34 +157,6 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   app.add_option("--credit-buffers", conf.credit_buffers,
                  "BriefKAsten: credit window per peer, in buffers")
       ->check(CLI::PositiveNumber);
-  app.add_flag("--legacy-pool", conf.legacy_pool,
-               "BriefKAsten experiment: the pool handling from before the "
-               "pool fix (A/B only)");
-  app.add_flag("--drop-shells", conf.drop_shells,
-               "BriefKAsten experiment: keep the entry on overflow and drop "
-               "the moved-from shell instead of erasing (the pool fix without "
-               "#29's erase; A/B only)");
-  app.add_flag("--separate-forwarding", conf.separate_forwarding,
-               "BriefKAsten experiment: grid proxies forward in buffers of "
-               "their own, without #30's pause (A/B only)");
-  app.add_flag("--exact-redirect-limit", conf.exact_redirect_limit,
-               "BriefKAsten experiment: grid proxies grant only within the "
-               "exact redirect limit (A/B only)");
-  app.add_option("--credit-budget", conf.credit_budget,
-                 "BriefKAsten experiment: credit budget per rank in buffers "
-                 "per peer, links grow from two buffers up to "
-                 "--credit-buffers within it (0: fixed windows)");
-  app.add_option("--delivery-credit-buffers", conf.delivery_credit_buffers,
-                 "BriefKAsten experiment: window of links that are only "
-                 "delivered over (proxy -> final receiver), in buffers "
-                 "(0: --credit-buffers)");
-  app.add_flag("--feeder-first", conf.feeder_first,
-               "BriefKAsten experiment: above 3/4 of the redirect limit, "
-               "withhold first from the proxied peers that feed the "
-               "congestion");
-  app.add_option("--grant-divisor", conf.grant_divisor,
-                 "BriefKAsten experiment: grants due after 1/d of the window "
-                 "(2: half, the default)");
   add_enum_option(app, "--receiver", conf.receiver);
   app.add_option("--poll-skip", conf.poll_skip,
                  "BriefKAsten: poll after every n-th sender vertex only")

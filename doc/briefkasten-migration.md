@@ -591,6 +591,17 @@ The grid already scales this way today (`baseline_26_11_20`, 192 -> 3072: permut
    of two buffers per link, active links growing up to a larger window), which would bound what a receiver can be
    sent independently of p and stop reserving a full window for idle row peers. It would not remove the
    head-of-line blocking behind slow receivers, which the diagnosis shows is what C = 4 costs KaCCv2.
+10. **Pin the release (2026-12-01).** BriefKAsten v0.5.0 (`6ffd1af`): the pool fix with the moved-from shell kept
+   in its entry (the drop-shells variant of step 8, not #29's erase), the reserve pause (#30), separate forwarding
+   (#40) and the exact redirect limit (#41), both on by default, and the termination drain fixes (#39, #42).
+   That changes katric's default grid setup to the one settled in step 9 (C = 8 with both switches); before,
+   katric left both off. The delivery window is not in v0.5.0. Removed from katric: `--legacy-pool`,
+   `--drop-shells`, `--separate-forwarding`, `--exact-redirect-limit`, `--credit-budget`,
+   `--delivery-credit-buffers`, `--feeder-first`, `--grant-divisor`, the counters only the experimental branches
+   had (dropped shells, withhold episodes and samples, credit budget, window grows / shrinks, peak inbound
+   credit, feeder withholds, `reserve_pause_threshold`, `reserve_forwarded_only_max`) and the 12 suites that
+   used them (last in `b830559`). Kept: `--message-queue legacy`, `--credit-buffers`, `--no-flow-control`.
+   Tests: all 81 ctests pass (Debug, laptop).
 
 ## Decisions (2026-11-24)
 

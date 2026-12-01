@@ -161,24 +161,15 @@ FetchContent_Declare(
 # the legacy queue stays behind --message-queue legacy for reproducing earlier results. Pinned to a commit (not a
 # branch, not shallow: FetchContent keeps whatever a branch pin cloned first). Its own kamping / kassert declarations
 # are shadowed by katric's (declared first). C++23, so no range-v3.
-# 675048a = fix/reserve-own-pause (PR #30: own posts wait while the proxy's reserve is in use, so the reserve holds
-# forwarded payload and stays O(w p' Delta)) on fix/buffer-pool-shells (PR #29: the aggregation buffer pool stays
-# bounded; since 86fbe94 every overflow flush leaked a buffer until the queue was destroyed, the node OOM of
-# doc/briefkasten-migration.md step 8), both on feat/contiguous-envelope-serialization, i.e. without the buffer
-# lifetime check of PR #27 (closed). That base is
-# feat/idle-flush + PR #24 (fix/oversized-messages: messages larger than a buffer, flow-control accounting,
-# oversize pass above half the credit window; open) + PR #25 (merged: in-place EnvelopeSerializationMerger, contiguous
-# split messages) + PR #26 (merged: poll_throttled polls while buffers wait, oversize passes counted per send).
+# v0.5.0 contains everything the migration found (doc/briefkasten-migration.md steps 8 and 9): the bounded buffer pool
+# (#29) with the reserve pause (#30), separate forwarding buffers (#40) and the exact redirect limit (#41), both on by
+# default, and the termination drain fixes (#39, #42). The experimental switches of the step-8/9 pins (legacy pool,
+# drop shells, credit budget, delivery window, feeder first, grant divisor) are not in it.
 set(BRIEFKASTEN_USE_CXX23 ON)
 FetchContent_Declare(
   BriefKAsten
   GIT_REPOSITORY https://github.com/niklas-uhl/BriefKAsten
-  # TEMPORARY: exp/drain-policy = exp/pool-fix-switch (d2b5a24 = 675048a + Config::bounded_pool, the run-time switch
-  # behind --legacy-pool) + Config::drop_shells (--drop-shells: the pool fix without #29's overflow erase, see
-  # doc/briefkasten-migration.md step 8) and KaCCv2's drain-policy switches, + exp/split-forwarding (7736e33:
-  # Config::separate_forwarding / exact_redirect_limit behind --separate-forwarding / --exact-redirect-limit, both off
-  # by default, i.e. cad2789's behaviour); back to the merged pool fix afterwards.
-  GIT_TAG 25963b27993ae8ac9c85551371e37ae87285f7f3 # exp/credit-budget (exp/split-forwarding + diagnostics + credit budget)
+  GIT_TAG 6ffd1af5223a6252bcac16107bc8f1b35461a34a # v0.5.0
   SYSTEM)
 
 # katric's own kassert instance (kassert::kassert, used by no other dependency). Its default level applies to every target
