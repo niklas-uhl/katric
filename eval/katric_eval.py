@@ -171,6 +171,7 @@ ALGORITHMS = {"patric": "DiTriC", "cetric-x": "CETRIC", "cetric_x": "CETRIC", "c
 # Competitors (--algorithm <name>, doc/competitors.md) and the option that picks their variant, if any
 COMPETITORS = {
     "tric": ("TriC", "tric-variant"),
+    "havoqgt": ("HavoqGT", None),
 }
 
 

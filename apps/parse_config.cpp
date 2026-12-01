@@ -151,6 +151,28 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "allreduce of all 2n ranges onto every rank (O(n) memory per "
                "rank); the pruning stays the same")
       ->group("TriC (--algorithm tric)");
+  app.add_option("--havoqgt-delegate-threshold",
+                 conf.havoqgt_delegate_threshold,
+                 "Vertices with a higher degree become delegates (split over "
+                 "all ranks)")
+      ->capture_default_str()
+      ->group("HavoqGT (--algorithm havoqgt)");
+  app.add_option("--havoqgt-partition-passes", conf.havoqgt_partition_passes,
+                 "Edge partitioning passes during graph construction (at most "
+                 "the ranks per node)")
+      ->capture_default_str()
+      ->check(CLI::PositiveNumber)
+      ->group("HavoqGT (--algorithm havoqgt)");
+  app.add_option("--havoqgt-chunk-size", conf.havoqgt_chunk_size,
+                 "Edges per chunk during graph construction")
+      ->capture_default_str()
+      ->check(CLI::PositiveNumber)
+      ->group("HavoqGT (--algorithm havoqgt)");
+  app.add_flag("--havoqgt-stats,!--no-havoqgt-stats", conf.havoqgt_stats,
+               "Compute and print HavoqGT's diagnostics (allreduces, degree "
+               "histograms) between orientation and count, "
+               "as its own driver does")
+      ->group("HavoqGT (--algorithm havoqgt)");
 
   // `new` was the name of `direct` until 2026-11-20 (job files and configs
   // before); remove once they have run
