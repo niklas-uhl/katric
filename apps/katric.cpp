@@ -34,6 +34,7 @@
 #include <caliper/cali.h>
 #include <fmt/chrono.h>
 #include <mpi.h>
+#include <string_view>
 #include <spdlog/cfg/env.h>
 #include <spdlog/spdlog.h>
 #include <adiak.hpp>
@@ -59,7 +60,19 @@
 #include "katric/input.h"
 
 auto main(int argc, char* argv[]) -> int {
-  kamping::v2::environment env(kamping::v2::thread_level::funneled);
+  // GRAPE's message manager sends and receives from its own threads, so it
+  // needs MPI_THREAD_MULTIPLE, requested only when --algorithm grape is on the
+  // command line (MPI is initialized before the configuration is parsed)
+  auto required_thread_level = kamping::v2::thread_level::funneled;
+  for (int i = 1; i < argc; ++i) {
+    std::string_view const arg = argv[i];
+    if (arg == "--algorithm=grape" ||
+        (arg == "--algorithm" && i + 1 < argc &&
+         std::string_view(argv[i + 1]) == "grape")) {
+      required_thread_level = kamping::v2::thread_level::multiple;
+    }
+  }
+  kamping::v2::environment env(required_thread_level);
   spdlog::cfg::load_env_levels();
   kamping::logging::setup_logging();
   if (env.provided_thread_level() <  // NOLINT(*-static-accessed-through-instance)

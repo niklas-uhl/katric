@@ -284,6 +284,15 @@ if(KATRIC_COMPETITOR_HAVOQGT)
     SYSTEM EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(havoqgt)
 endif()
+if(KATRIC_COMPETITOR_GRAPE)
+  # The fork fetches glog (pinned) itself.
+  FetchContent_Declare(
+    grape
+    GIT_REPOSITORY https://github.com/niklas-uhl/libgrape-lite
+    GIT_TAG 851c82bf0bfba366bb6fb44d62bb1b3c0d13af0b # katric (on alibaba/libgrape-lite master beaa6e8)
+    SYSTEM EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(grape)
+endif()
 if(KATRIC_COMPETITOR_TOM2D)
   FetchContent_Declare(
     tom2d
