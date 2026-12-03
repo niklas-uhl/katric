@@ -250,6 +250,30 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   comparison). For the paper: one sentence in related work (CombBLAS/GraphBLAS TC is masked SpGEMM; no public
   distributed implementation).
 
+### HavoqGT: findings (2026-11-24)
+
+- **2026-11-26:** HavoqGT's bundled old YGM (mailboxes, `comm_exchanger`, `mpi.hpp`) moved to `include/havoqgt/ygm/`,
+  namespace `havoqgt::ygm`, so that it cannot clash (ODR) with the real YGM that TriPoll links into the same binary.
+
+
+- **Fork:** `niklas-uhl/havoqgt`, branch `katric` on upstream master (via `fa09fbe3`): INTERFACE target
+  `havoqgt::havoqgt` (MPI, Boost headers, Threads); Metall, KaGen, CGAL, UMap, HDF5, executables and tests dropped.
+  Boost.Interprocess stays: `bip::vector`/`offset_ptr` let the graph live in a mapped heap (Metall); with
+  `std::allocator` they act as `std::vector` / raw pointer, and Boost is needed anyway (unordered, container, random).
+- **Native input:** an edge list (`tuple<u64, u64, double>`, both directions), distributed by HavoqGT itself
+  (vertices cyclically, delegates above `--havoqgt-delegate-threshold`, default 2^20 as the old driver).
+- **Regions:** `preprocessing` = `delegate_partitioned_graph` construction + `triangle_count_orient()` (directed
+  2-core); `counting` = `triangle_count_wedges()`. The fork splits `new_triangle_count()` into these two; its
+  diagnostics (allreduces, degree histograms) run only with `--havoqgt-stats` (default off). Everything is rebuilt
+  per run, `reset()` is a no-op.
+- **Constraints:** `MPI_COMM_WORLD` only; equal ranks per node in contiguous blocks (checked, YGM's nl/nr mailbox).
+  `havoqgt::init` (node-local communicators, O(p) rank-by-rank) runs once in the constructor, untimed.
+- **Fixed (marked `// katric:`):** missing `offset_ptr.hpp` include (Boost 1.92); `&v[0]` → `v.data()` on MPI
+  buffers (empty vectors abort with GCC ≥ 15's default `-O0` assertions); `vertices_end()` stepped below index 0 on
+  a rank without vertices (more ranks than vertices).
+- **Validation:** `--verify --iterations 2` at 1, 2, 4 ranks: triangle, hiv, com-amazon, RGG2D, RHG, GNM, RMAT; 16
+  ctests incl. `--havoqgt-stats`.
+
 ### TriC: findings (2026-11-21, rebased 2026-11-24)
 
 - **Rebase (2026-11-24):** `katric` = upstream `6939dbe` + library target + fixes + `namespace tric` (all headers;
