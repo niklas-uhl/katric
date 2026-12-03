@@ -1,0 +1,52 @@
+# Selected inputs for the competitor verification: each generator of the final batch, with and without locality,
+# small per core (2^14 vertices, 2^18 edges), plus one real-world graph that fits rank 0 for --verify.
+name: verify-competitors
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: rgg2d
+    N: 14
+    M: 18
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rgg2d
+    N: 14
+    M: 18
+    permute: 1
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rhg
+    N: 14
+    M: 18
+    gamma: 2.8
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rhg
+    N: 14
+    M: 18
+    gamma: 2.8
+    permute: 1
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: gnm-undirected
+    N: 14
+    M: 18
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rmat
+    N: 14
+    M: 18
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: file
+    graph_name: live-journal
+    filename: snap/com-lj.ungraph.parhip
+    input_format: parhip
+    distribution: balance-edges
+    time_limit: 90s

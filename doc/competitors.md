@@ -430,7 +430,7 @@ adapter-vs-original-`main` timing comparison and the SuperMUC comparison with th
       KaCCv2's `paper-combblas`
 - [ ] TriPoll runs both `--tripoll-routing none` (the paper's setup) and `nlnr` (its best on current YGM at high p);
       user decision 2026-11-26
-- [ ] A HavoqGT suite with 32 tasks per node (check that kaval supports `tasks_per_node` per suite)
+- [x] HavoqGT runs at 48 ranks per node like everything else (IPDPS'23 used 32; decided 2026-12-03), no own suite
 - [ ] Core ranges go only in the suite header comments (no `max_cores`)
 - [x] (TriC) `eval/katric_eval.py`: the `variant` column takes the `algorithm` value (plus `tric-variant` and similar).
       Nothing else changes, since the output format is the same
