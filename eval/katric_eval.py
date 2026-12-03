@@ -8,8 +8,8 @@ file name without extension>, so the same suite run on several machines can be l
   runs      one row per run: every CLI option (Adiak's `config.<option>`, under its option name; null where a
             run does not have it), `triangles`,
             `ranks`, `threads`, `cores`, `variant` (DiTriC / CETRIC / pre-CETRIC, from --contraction or the old
-            --algorithm), `graph` and the KaGen options split into `kagen.<key>` columns, `git_commit`,
-            `launchdate`, `cluster` (Adiak's cluster name, e.g. hkn = HoreKa, ircs = SuperMUC-NG), `dir` (the
+            --algorithm; a competitor's name and variant, e.g. "TriC (plain)"), `graph` and the KaGen options
+            split into `kagen.<key>` columns, `git_commit`, `launchdate`, `cluster` (Adiak's cluster name, e.g. hkn = HoreKa, ircs = SuperMUC-NG), `dir` (the
             experiment directory), and how the binary was built (`build.type`, `build.compiler`, `build.cxx_flags`,
             `build.cxx_definitions`, e.g. KASSERT_ASSERTION_LEVEL; missing before 2026-11-13)
   timers    one row per run, iteration and region: `iteration` (null outside the iterations, e.g. `input`),
@@ -22,6 +22,8 @@ The run time of an iteration is the maximum across ranks of the region "total", 
     r = load("eval/data/supermuc/paper-weak-scaling_26_11_12")
     t = r.timers.filter(region="total").join(r.runs, on="run")
     t.group_by("graph", "variant", "communication-policy", "cores").agg(pl.col("max").mean())
+
+`stages(r.timers)` splits each iteration into preprocessing and counting, the same for KaTric and the competitors.
 
 altair takes these DataFrames directly (see the marimo notebook eval/explore.py). `load_thicket` gives the Thicket
 itself, e.g. for its tree view.
@@ -166,11 +168,22 @@ def _runs(tk, run_of_profile, dir_of_profile):
 ALGORITHMS = {"patric": "DiTriC", "cetric-x": "CETRIC", "cetric_x": "CETRIC", "cetric": "pre-CETRIC"}
 
 
+# Competitors (--algorithm <name>, doc/competitors.md) and the option that picks their variant, if any
+COMPETITORS = {
+    "tric": ("TriC", "tric-variant"),
+}
+
+
 def _variant(runs):
-    """`variant`: DiTriC, CETRIC (--contraction) or pre-CETRIC (only before the rename), from either spelling."""
+    """`variant`: DiTriC, CETRIC (--contraction) or pre-CETRIC (only before the rename), from either spelling; for a
+    competitor its name and variant, e.g. "TriC (plain)"."""
     names = [None] * len(runs)
     if "algorithm" in runs.columns:
         names = [ALGORITHMS.get(a) for a in runs["algorithm"]]
+        for i, algorithm in enumerate(runs["algorithm"]):
+            if algorithm in COMPETITORS:
+                name, option = COMPETITORS[algorithm]
+                names[i] = f"{name} ({runs[option][i]})" if option in runs.columns else name
     if "contraction" in runs.columns:
         names = [n or ("CETRIC" if c in ("true", "1") else "DiTriC") for n, c in zip(names, runs["contraction"])]
     return pl.Series("variant", names, dtype=pl.String)
@@ -255,6 +268,41 @@ def config_label(options):
     options = [o for o in options if o not in ("variant", "contraction", "algorithm")]
     parts = [pl.concat_str(pl.lit(f" [{o}="), pl.col(o), pl.lit("]")) for o in options]  # null where missing
     return pl.concat_str(pl.col("variant"), *parts, ignore_nulls=True)
+
+
+# The regions directly below "total" that are preprocessing (building the algorithm's data structure from its native
+# input); every other region below "total" is counting. A competitor's adapter has exactly the regions
+# "preprocessing" and "counting" (doc/competitors.md, decision 2). KaTric's own "preprocessing" region is only part
+# of it: the input graph (global ids to handles, ghosts) and the load balancing come before it.
+PREPROCESSING_REGIONS = {"preprocessing", "input_graph", "primary_load_balancing"}
+
+
+def stages(timers):
+    """The time of each iteration split into `stage` "preprocessing", "counting" and "other" (the exclusive time of
+    "total": the barrier after the run and whatever an algorithm does outside its regions, e.g. freeing its data),
+    the same for KaTric and the competitors. One row per run, iteration and stage with `max` and `avg`: the sum of
+    the regions' maxima (averages) across ranks. The maxima of different regions may come from different ranks, so a
+    stage's `max` can exceed what the slowest rank spent in it, and the stages' `max` can add up to more than that of
+    "total" (by up to 1.8x on SuperMUC). `avg` adds up to that of "total": use it for a breakdown."""
+    below_total = (
+        timers.filter(pl.col("iteration").is_not_null() & pl.col("region").str.count_matches("/").eq(1)
+                      & pl.col("region").str.starts_with("total/"))
+        .with_columns(
+            pl.when(pl.col("region").str.strip_prefix("total/").is_in(PREPROCESSING_REGIONS))
+            .then(pl.lit("preprocessing"))
+            .otherwise(pl.lit("counting"))
+            .alias("stage"))
+        .select("run", "iteration", "stage", "max", "avg")
+    )
+    other = (
+        timers.filter(pl.col("iteration").is_not_null() & (pl.col("region") == "total"))
+        .select("run", "iteration", pl.lit("other").alias("stage"), pl.col("max_exc").alias("max"),
+                pl.col("avg_exc").alias("avg"))
+    )
+    return (pl.concat([below_total, other])
+            .group_by("run", "iteration", "stage")
+            .agg(pl.col("max").sum(), pl.col("avg").sum())
+            .sort("run", "iteration", "stage"))
 
 
 def main():

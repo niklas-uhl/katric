@@ -21,7 +21,7 @@ competitor, and a factory that switches on `--algorithm`. KaCCv2's weak spots, a
 
 ## Decisions
 
-1. **One binary, opt-in.** `--algorithm katric|tric|havoqgt|tripoll|tom2d|combblas|lcc`, each competitor behind
+1. **One binary, opt-in.** `--algorithm katric|tric|havoqgt|tripoll|tom2d|combblas|lcc|grape`, each competitor behind
    `AbstractAlgorithm`.
    - Each competitor has a CMake option `KATRIC_COMPETITOR_<NAME>`, default OFF. The `experiments` preset turns on the
      ones that build on SuperMUC.
@@ -34,15 +34,28 @@ competitor, and a factory that switches on `--algorithm`. KaCCv2's weak spots, a
    - `total` covers everything after that: the competitor's preprocessing (graph construction, ordering,
      distribution) and its counting. Where the code allows, it is split into Caliper sub-regions `preprocessing` and
      `counting`.
+   - KaTric's split is the same: its `total` starts at the KaGen graph, so `input_graph` (handles, ghosts),
+     `primary_load_balancing` and `preprocessing` (degree exchange, orientation, sorting) are its preprocessing, the
+     rest its counting. `stages()` in `eval/katric_eval.py` maps both to "preprocessing" / "counting".
+   - No adapter gets sorted neighbourhoods in `ingest` (KaGen's are not); a competitor that needs them sorts in
+     `preprocessing`.
    - `counting` alone gives the paper's numbers again. HavoqGT's `total` will be much worse than in the paper, which
      left out its preprocessing.
-3. **Competitors:** TriC, HavoqGT, TriPoll/YGM, Tom2D, CombBLAS (masked SpGEMM) and LCC (Strausz et al.). Bader's
-   code is out because it is shared memory only (OpenMP, 32-bit ids).
+3. **Competitors:** TriC, HavoqGT, TriPoll/YGM, Tom2D, CombBLAS (masked SpGEMM), LCC (Strausz et al.) and GRAPE
+   (libgrape-lite's LCC) as the general-framework baseline. Bader's code is out because it is shared memory only
+   (OpenMP, 32-bit ids). Other frameworks are out too (checked 2026-11-23): Blogel and Pregel+ ship no usable TC,
+   PowerGraph is unmaintained and already beaten by TriC/Tom2D, GraphX and Giraph are JVM, DistTC is GPU, and
+   GraphBLAS/LAGraph, GBBS and Ligra are shared memory.
 4. **Forks:** a `katric` branch in each fork under niklas-uhl. The branch has a library target with a "construct from
    CSR or edge list + communicator" entry point, no `main`, and no KaGen submodule.
+   - Each `katric` branch sits on the competitor's **latest upstream** version (checked 2026-11-24, see "Upstreams").
+   - Dependencies the counting does not need are dropped from the fork's build (Metall, CGAL, UMap, HDF5, ...).
+   - C++ competitors live in a namespace of their own (`tric`, `xxtric`, `havoqgt`), so that all of them link into
+     one binary. Macros are contained by the one-TU-per-adapter rule. C competitors (Tom2D, LCC): check `nm` for
+     clashes. Known clash to come: HavoqGT bundles an old YGM in `namespace ygm`, TriPoll uses the real one.
 5. **LCC is GPL-3.0** (`fvella/lcc` + `spcl/CLaMPI`). It is linked only with `KATRIC_COMPETITOR_LCC=ON`. Binaries
    built with it are GPL and not distributed, and the README says so.
-6. **CombBLAS builds on KaCCv2's adapter and fork** `niklas-uhl/CombBLAS@46ebfc31`, which carries the fixes.
+6. **Dropped (2026-11-26, user decision):** see "CombBLAS: dropped" below. Original plan: **CombBLAS builds on KaCCv2's adapter and fork** `niklas-uhl/CombBLAS@46ebfc31`, which carries the fixes.
    - Reused from `KaCCv2/benchmark/detail/combblas_algorithm.cpp`: `ImplBase`'s edge list → `ReadFromLocalEdgeList`
      ingest, and the `par::Mpi_datatype<unsigned long long>` specialization.
    - Written ourselves, the Azad/Buluç/Gilbert (IPDPS-W'15) count: L and U from A via `Prune`, the masked `PSpGEMM`
@@ -51,19 +64,23 @@ competitor, and a factory that switches on `--algorithm`. KaCCv2's weak spots, a
 
 ## Shared pieces
 
-- [ ] `make_algorithm` switches on a `Config::algorithm` enum. The deprecated `patric`/`cetric-x` spellings map to
-      `katric`, so eval's `variant` column keeps working
-- [ ] One adapter per competitor in `apps/competitors/<name>.{h,cpp}`, using pimpl so the competitor's headers stay
-      in one TU. Each `.cpp` is compiled only when its option is ON, which defines `KATRIC_HAVE_<NAME>`
-- [ ] Competitor-specific options in a CLI11 option group per competitor (`--tric-variant`, `--tric-buffer-size`, ...).
+- [x] `make_algorithm` switches on a `Config::algorithm` enum. The deprecated `patric`/`cetric-x` spellings map to
+      `katric`, so eval's `variant` column keeps working. A competitor that is not compiled in is rejected after
+      parsing, naming its CMake option (`is_compiled_in()`)
+- [x] One adapter per competitor in `apps/competitors/<name>.{h,cpp}`: the header declares only a factory
+      (`make_tric()`), the `.cpp` is an object library `katric-<name>` that alone links the competitor's target, so its
+      headers, include directories and definitions stay in that TU. The option ON defines `KATRIC_HAVE_<NAME>`
+- [x] Competitor-specific options (`--tric-variant`, `--tric-buffer-size`, ...), under a help group per competitor
+      (`->group()`, not `add_option_group()`: `option_values()` would not see the options of a named option group).
       They land in `conf.options`, so Adiak records them as `config.*`
-- [ ] `apps/competitors/convert.h` converts the `kagen::Graph` into a global edge list, a CSR with 64-bit global ids,
+- [ ] (started: vertex distribution, CSR, neighbourhood sort for `preprocessing`) `apps/competitors/convert.h` converts the `kagen::Graph` into a global edge list, a CSR with 64-bit global ids,
       or the vertex distribution (`kagen::BuildVertexDistribution`). It uses KaGen's own builders where they fit and
       never assumes sorted neighbourhoods
 - [ ] Each adapter's constructor checks its constraints and aborts with a clear message:
   - square p (Tom2D, CombBLAS)
   - equal ranks per node (HavoqGT)
-  - the MPI thread level YGM needs. `main` asks for a higher level only when TriPoll is selected
+  - the MPI thread level YGM and GRAPE (`MPI_THREAD_MULTIPLE`) need. `main` asks for a higher level only when one
+    of them is selected
 - [ ] `reset()` rule: if the competitor mutates its input or state, `reset()` rebuilds it from the converted native
       input (region `reset`, untimed). Otherwise it is a no-op, with a comment saying why
 - [ ] Communicators: pass `comm` where the fork takes one. Where a fork hard-codes `MPI_COMM_WORLD` (TriC, Tom2D, LCC),
@@ -81,18 +98,24 @@ The order follows what the dissertation chapter needs:
    indirection.
 5. **Tom2D** and 6. **CombBLAS:** the 2D / linear-algebra family. They give breadth but are not urgent: Tom2D was not
    in the paper, and the CombBLAS counter is our own code.
+7. **GRAPE:** the answer to "why not a general graph framework?". Its LCC is DiTriC's base scheme (degree
+   orientation, each ghost's out-edges sent once per rank) without contraction or indirection, well engineered, and
+   the winner of the LDBC Graphalytics 2023 competition. So it isolates what contraction, indirection and rebalancing
+   buy against an independent implementation. No build risk (CMake, MPI, Threads; Apache-2.0).
 
 LCC and TriPoll carry the build risk (autotools + CLaMPI, YGM's MPI thread level), so a blocker shows up early
 enough to decide whether to drop one.
 
 | Step | Competitor | Fork / pin | Adapter notes |
 | --- | --- | --- | --- |
-| 1 | TriC (Ghosh & Halappanavar, HPEC'20) | `niklas-uhl/tric` (`main`, `6049cb15`) | See below |
+| 1 | TriC (Ghosh & Halappanavar, HPEC'20) | `niklas-uhl/tric` (`katric` on `sg0/tric` master `6939dbe`) | See below |
+| 1b | xxtric (Ghosh, arXiv 2610.29988, 2026), TriC's successor, CPU path | fork of `sg0/xxtric` (`main`, `eb797a32`) | `--algorithm xxtric`; same `Graph` as TriC, single counting |
 | 2 | HavoqGT (Pearce et al.) | `niklas-uhl/havoqgt` (`master`, `fa09fbe3`) | See below. Equal ranks per node (32 of 48 on SuperMUC in the paper) |
 | 3 | LCC (Strausz et al., IPDPS'22) | new forks of `fvella/lcc` and `spcl/CLaMPI` | See below |
-| 4 | TriPoll / YGM (Steil et al., SC'21) | new fork of `LLNL/tripoll` | See below |
-| 5 | Tom2D (Tom & Karypis 2019) | `niklas-uhl/2DTriangleCounting` (`nuhl-integration`, `650d7203`) | See below. Square p only |
-| 6 | CombBLAS masked SpGEMM | `niklas-uhl/CombBLAS@46ebfc31` | Decision 6. `preprocessing` builds L and U; `counting` is the SpGEMM plus the reduce |
+| 4 | TriPoll / YGM (Steil et al., SC'21) | `niklas-uhl/tripoll` (`katric` on `LLNL/tripoll` main `ccfe8a0`), YGM master `0072d87` | See "TriPoll: findings" |
+| 5 | Tom2D (Tom & Karypis 2019) | `niklas-uhl/2DTriangleCounting` (`katric` on `KarypisLab/2DTriangleCounting` master `f704a53`) | See "Tom2D: findings". Square p only |
+| 6 | ~~CombBLAS masked SpGEMM~~ (dropped) | `niklas-uhl/CombBLAS@46ebfc31` | Decision 6. `preprocessing` builds L and U; `counting` is the SpGEMM plus the reduce |
+| 7 | GRAPE / libgrape-lite LCC (Fan et al., SIGMOD'17) | `niklas-uhl/libgrape-lite` (`katric` on `alibaba/libgrape-lite` master `beaa6e8`) | See "GRAPE: findings" |
 
 - **TriC.** Header-only. `run_kagen` (`graph.hpp:786`) already builds TriC's `Graph` from KaGen's CSR, so moving it
   into `ingest` is the whole conversion. The variants are distinct classes (`TriangulateAggrBuffered`, `...Hash2`,
@@ -110,14 +133,68 @@ enough to decide whether to drop one.
 - **LCC.** Autotools C, so the fork branch adds CMake: a library target and CLaMPI via FetchContent. The native input
   is adjacency lists. Build with CLaMPI and SIMD, as their README prescribes for the paper results. The public CLaMPI
   lacks the paper's custom eviction scores.
+- **GRAPE.** Run `LCCOpt` (`examples/analytical_apps/lcc/lcc_opt.h`, what `--opt` runs for undirected graphs).
+  What it does, from the source at `beaa6e8a`, in BSP supersteps on an edge-cut fragment:
+  1. Degree exchange, then orientation from low to high degree, ties broken by a hash of the gid.
+  2. Each local `v` sends N⁺(v) once to each rank holding an out-neighbour (`SendMsgThroughOEdges` →
+     `frag.OEDests(v)`). The receiver keeps only ids it knows (`Gid2Vertex`).
+  3. Sorted neighbourhoods, SIMD merge intersection, a per-thread dense bitmap for hubs
+     (|N⁺| > 0.4 · max |N⁺|), threads (`ParallelEngine`) on top of MPI.
+  4. LCC only: an `atomic_add` on all three vertices per triangle, then a superstep that sends the ghosts' counts to
+     their owners.
+
+  To do on the fork branch:
+  - A switch `--grape-global-count` that drops step 4's atomics and sync superstep. KaTric computes no LCC, so the
+    default (as published, LCC) carries extra work; report both.
+  - Pin `count_t` to 64 bits: `LCC32`/`LCC64` is picked by `--edge_num`, not by triangle count, and RMAT hubs could
+    overflow 32 bits.
+  - Native input is an edge list fed through `AddVertex`/`AddEdge` + `ConstructFragment`. `BasicLocalFragmentLoader`
+    (the in-memory one) forces hash partitioning and no rebalancing; the opt driver uses the segment partitioner +
+    edge rebalancing, i.e. a balanced 1D split. Find a way to keep KaGen's 1D distribution (segment partitioner
+    given KaGen's ranges, or the regular loader fed per rank). This is the main integration work.
+  - `preprocessing` is fragment construction (vertex map/idxer, CSR, ghosts) plus steps 1–2; `counting` is step 3
+    (+ 4). Its own benchmarks time only the algorithm.
+  - Ranks per node: one per node (or per socket) plus threads, its intended configuration. MPI-only (48 ranks per
+    node) does not work as published, see the message pool below.
+
+  Communication (`ParallelMessageManagerOpt`, `thread_local_message_buffer_opt.h`):
+  - BSP rounds. Compute threads serialize `(gid, msg)` into per-thread channels, one buffer per destination rank
+    (2 MiB block). A full buffer goes to a send queue, and a dedicated **send thread** `MPI_Isend`s it (tag =
+    round), so sending overlaps the computation of the round. That early sending only kicks in when one thread
+    sends more than one block (LCC uses the default, ~2 MiB) to one destination in a round, roughly
+    V / (p · t) > 2 MiB. At high p in weak scaling almost everything goes out in `FlushMessages()` at the end of
+    the round. The receiver stores early messages but processes nothing before the next round.
+  - At the end of a round, every rank sends a zero-length end marker to **all** p − 1 others, then `MPI_Waitall`:
+    O(p) messages per rank and round, even with sparse communication.
+  - A **receive thread** loops on blocking `MPI_Probe(ANY_SOURCE)` and receives into pool buffers; the end markers
+    count down the producers. Messages are processed only in the **next** round (`ParallelProcess`, deserialized by
+    the compute threads), so all ghost neighbourhoods are buffered at once. No routing or indirection.
+  - Termination: `MPI_Allreduce` over "sent something or `ForceContinue()`".
+  - **Buffer memory is unbounded**, like TriC plain's `sbuf_`; the 2 MiB block only sets message granularity. The
+    pool allocates a new chunk when empty (`MessageBufferPool::take()` never blocks). Sent chunks are parked in
+    `this_round_to_others_` until the next round's `Prepare()`, and received chunks in `recv_bufs_stash_` until the
+    next round has processed them. LCC's ghost exchange is one round, so a rank's peak holds all N⁺(v) copies it
+    sent, all it received (raw), and then the ghosts' `complete_neighbor`: up to three copies of
+    O(Σ_v |N⁺(v)| · |OEDests(v)|) volume. TriC plain holds O(remote wedges) instead.
+  - Needs `MPI_THREAD_MULTIPLE` (`sync_comm.h` requests it). `main` asks for it only when GRAPE is selected.
+  - Memory: `Worker::initPool` preallocates and zeroes a message pool of at least 16 MiB · (p + 1) · threads,
+    capped at 60 % of the node's `MemAvailable` **per rank**. Each rank also has `hardware_concurrency()` channels
+    with one buffer per destination. With many ranks per node this runs out of memory already at moderate p (e.g.
+    p = 192, 1 thread: ≥ 3 GiB per rank, 48 ranks per node). Patching this on the fork would change GRAPE; use its
+    intended rank layout instead and say so.
+
+  Expect: it holds all ghost neighbourhoods at once (no buffered/async processing), so memory and skew at high p are
+  where KaTric should differ. Its own numbers (LCC, `GraphalyticsReport.md`): graph500-28/29/30 in 60/137/318 s on
+  8 cloud nodes; 9–36× faster than PowerGraph (`Performance.md`).
 
 For each competitor:
-- [ ] TriC
-- [ ] HavoqGT
-- [ ] LCC
-- [ ] TriPoll / YGM
-- [ ] Tom2D
-- [ ] CombBLAS
+- [x] TriC (see "TriC: findings" below)
+- [x] HavoqGT
+- [x] LCC
+- [x] TriPoll / YGM
+- [x] Tom2D
+- [x] ~~CombBLAS~~ dropped (see "CombBLAS: dropped")
+- [x] GRAPE
 
 Record for each, once it is done:
 - fork SHA
@@ -126,16 +203,134 @@ Record for each, once it is done:
 - constraints
 - validation results
 
+### Review of the fork work (open, user)
+
+Niklas still has to review all fork changes made with Claude (2026-11-21 to 2026-11-26). Every `katric` branch is pushed
+and pinned in `extern/CMakeLists.txt` (LCC pins CLaMPI); a clean build of all five competitors from these SHAs works
+(2026-11-26). Review with `git log -p <base>..<head>` in the sibling checkout; fixes are marked `// katric:`.
+
+- [ ] `niklas-uhl/tric` `katric`: `6939dbe..f1dec08` (5 commits; library target, `namespace tric`, inrecv, bug fixes,
+      `vertex_ranges.hpp` for `--tric-sparse-ranges`)
+- [ ] `niklas-uhl/xxtric` `katric`: `eb797a3..4521532` (3 commits; CPU path as library, TriC's fixes)
+- [ ] `niklas-uhl/havoqgt` `katric`: `fa09fbe..a06e177` (6 commits; library target, count split, `--havoqgt-stats`,
+      MPI buffer and empty-rank fixes, bundled YGM → `havoqgt::ygm`)
+- [ ] `niklas-uhl/lcc` `katric`: `42c30b0..cf0f9f1` (4 commits; CMake, `lcc_api.h`, window and degree-reduction fixes)
+- [ ] `niklas-uhl/CLaMPI` `katric`: `bb55272..82a4e6c` (3 commits; CMake, macOS `aligned_alloc`, window-mode fix)
+- [ ] `niklas-uhl/2DTriangleCounting` `katric`: `f704a53..db9fbd9` (2 commits; cherry-pick of `650d720` from
+      `nuhl-integration`, static library + API split, counter and communicator fixes)
+- [ ] `niklas-uhl/libgrape-lite` `katric`: `beaa6e8..851c82b` (2 commits; CMake target, LCCOpt global-count switch,
+      `.data()` for possibly empty vectors, macOS portability, empty-fragment guard)
+- [ ] `niklas-uhl/tripoll` `katric`: `ccfe8a0..437572c` (1 commit; port to YGM master, own `tripoll::ygm` target,
+      drivers removed)
+- [ ] The adapters in `apps/competitors/` and their findings sections below
+
+### Upstreams (checked 2026-11-24)
+
+| Fork | Upstream | State |
+| --- | --- | --- |
+| `niklas-uhl/tric` | `sg0/tric`, **archived** 2026-10-29 (final `6939dbe`), successor `sg0/xxtric` | was 72 commits behind; `katric` rebased onto `6939dbe` (old branch: `katric-2022`) |
+| `niklas-uhl/havoqgt` | `llnl/havoqgt` master `2e8b2a8` (2021) | up to date; `develop` only adds HDF5/CC I/O |
+| `niklas-uhl/2DTriangleCounting` | `KarypisLab/2DTriangleCounting` (frozen 2019) | up to date |
+| `niklas-uhl/CombBLAS@46ebfc31` | `PASSIONLab/CombBLAS` master | contains all of master |
+
+Upstream TriC since 2022: new variants `ibufastric`/`inbufastric` (single counting, the README's recommendation,
+`-DAGGR_BUFR_INRECV`), self-loops skipped in `cfastric`, C++20. The three variants we use are unchanged apart from
+that (`bufastric`, `hashfastric2` identical).
+
+### CombBLAS: dropped (2026-11-26)
+
+User decision after checking what a port would be (fork `46ebfc31` = upstream master + KaCCv2's fixes builds fine):
+- CombBLAS has no triangle counting. The Azad/Buluç/Gilbert (IPDPS-W'15) algorithms (basic and masked) are their own 1D
+  SpGEMM codes, not CombBLAS, and this CombBLAS has no masked SpGEMM (`PSpGEMM` = unmasked 2D SUMMA).
+- So the counter would be entirely our design: degree ordering (sorting rows by degree puts all hubs into the last
+  block row/column of the 2D grid; the degree-consistent split without reordering is what the paper mentions but did
+  not try), and an unmasked L·U that materializes one entry per distinct wedge endpoint pair (memory ~ wedges, likely
+  out of memory on RMAT at scale). Either way a weak result would reflect our choices, not CombBLAS (straw man).
+- The 2D family is covered by Tom2D (published, tuned; fastest on Friendster/Twitter at 1024 cores in TriPoll's
+  comparison). For the paper: one sentence in related work (CombBLAS/GraphBLAS TC is masked SpGEMM; no public
+  distributed implementation).
+
+### TriC: findings (2026-11-21, rebased 2026-11-24)
+
+- **Rebase (2026-11-24):** `katric` = upstream `6939dbe` + library target + fixes + `namespace tric` (all headers;
+  std includes hoisted in `utils.hpp`). New `--tric-variant inrecv` (`TriangulateAggrBufferedInrecv`): counts each
+  triangle once (precedence by vertex id). It had the degree-0 read and the buffer-of-2 livelock (`triangle.metis`
+  on 4 ranks) too; both fixed as in the other variants. `--tric-sparse-ranges` is only implemented for
+  buffered/hash2 and rejected otherwise.
+
+- **Fork:** `niklas-uhl/tric`, branch `katric` @ `4fb1e5d1` (on top of `main` `6049cb15`): library target `tric::tric`,
+  no `main`, no KaGen, header globals `inline`, `AGGR_BUFR` always defined (`Graph` then has `edge_stat_`, so all
+  variants coexist in one TU), and the bug fixes below marked `// katric:`.
+- **Native input:** TriC's `Graph` as its binary reader (`BinaryEdgeList::read`) builds it: 1D vertex distribution
+  (KaGen's), local CSR with 64-bit global ids. TriC needs **sorted** neighbourhoods (its binary files are sorted
+  offline), KaGen's are not, so the sort is TriC's preprocessing: timed, region `preprocessing/sorting`, as KaTric's
+  own sort (user decision 2026-12-01). `reset()` restores KaGen's order from a copy kept since `ingest`, so later
+  iterations do not get sorted input.
+- **Regions:** `preprocessing` constructs the variant's `Triangulate*` object (buffer sizing; for the buffered variants
+  also the `erange_` allreduce and the local counting). `counting` is `count()`. `count()` accumulates into its
+  object, so every run constructs a new one; `clear()` (TriC's own free) runs at the end of `total`.
+- **reset():** the buffered variants mark edges done in `Graph::edge_stat_`, so `reset()` rebuilds it. The plain
+  variant does not modify the graph.
+- **Variants:** `plain` = `TriangulateAggrFatCompressed` (the paper's `tric`), `buffered` = `TriangulateAggrBuffered`
+  (the paper's `tric-buffered`: its CMake target set `AGGR_BUFR` and, by a typo meant for `tric-new`, `AGGR_HASH2`;
+  `main.cpp` checks `AGGR_BUFR` first), `hash2` = `TriangulateAggrBufferedHash2`.
+- **Constraints:** none on p. TriC counts every triangle three times (no orientation) and divides by 3, so it needs a
+  simple graph: parallel edges or self-loops give wrong counts.
+
+Bugs in TriC (fixed on the fork branch, marked `// katric:`), all correctness or UB, none changes the work done:
+- Degree-0 vertices: the buffered constructors skip only `(e0 + 1) == e1`, so for an isolated vertex they read
+  `edge_list_[e1 - 1]`, out of range at the ends of the local edge array. RMAT aborted with `_GLIBCXX_ASSERTIONS`.
+- `bufastric.hpp` zeroes only `erange_[0, nv)` of its `2 nv` entries before the `MPI_SUM` allreduce. Fresh `mmap`
+  pages hide it; reused memory (a second iteration) gives garbage ranges, and `edge_within_max()` then prunes or
+  keeps wedges wrongly.
+- `free()` on memory from `new[]` (buffered and hash2).
+- hash2 shrinks its buffer to `min(2 nghosts, -s)` (max over ranks). With one remote wedge that is 2 entries, too few
+  for vertex + neighbour + `-1` marker: `lookup_edges()` sends `[v, -1]` forever and `count()` never ends
+  (`triangle.metis` on 2 ranks). Fixed by a floor of 3; inputs with more than one remote wedge per rank are unaffected.
+
+Bugs in the old fork's KaGen path (`run_kagen`, removed on the branch), relevant to the IPDPS'23 TriC numbers on
+generated graphs:
+- **No sorting:** `check_edgelist()` stops at the first neighbour larger than the query, so unsorted neighbourhoods
+  miss triangles. With today's KaGen and the sort disabled: RGG2D (n=2^14, m=2^17) 87,573 instead of 416,390
+  triangles, GNM 123 instead of 631; RHG and RMAT happened to be right. Fewer found triangles also means less work. To
+  check: were the paper's generator runs verified, and was the old KaGen's CSR sorted?
+- `Graph(xadj.size(), ...)` makes `lnv_` one too large, so the loops visit a vertex `n_local` whose
+  `edge_indices_[n_local + 1]` is read out of range (UB; usually an empty range).
+- `edge_stat_` is never filled, so the buffered variant cannot have run on generated graphs.
+
+Behind a switch, `--tric-sparse-ranges` (default off = TriC as published):
+- Buffered and hash2 keep `erange_`, the first and last neighbour of **every** global vertex, on every rank, built by
+  an `MPI_Allreduce` over `2 n` entries: O(n) memory and communication per rank, which grows linearly in weak scaling
+  (2^20 vertices per rank on 2^14 ranks: 256 GiB per rank). They only look up neighbours of local vertices, so
+  `vertex_ranges.hpp` on the fork holds the ranges of the local vertices and the ghosts, the latter fetched from their
+  owners (alltoallv of requests and answers): O(local + ghosts) memory, O(ghosts) communication. The values equal
+  `erange_` (checked on every lookup with a temporary abort-on-mismatch build), so pruning, messages and counts are
+  unchanged. Cost: a ghost's range is a hash lookup instead of an array access.
+
+Performance issues, **not** changed (they are TriC as published):
+- Buffered: the constructor finds each remote edge's owner in `targets` with `std::find` (O(p) per remote edge);
+  `count()` polls with `MPI_Testsome` over all p requests and rescans all local vertices in every `lookup_edges()`
+  call, once per buffer refill. On com-amazon with 2 ranks (debug build) this is 9.5 s against 0.4 s for plain.
+- Plain: the constructor counts each vertex's wedges with an O(deg^2) loop instead of `e1 - m - 1`, and `sbuf_`
+  holds all remote wedges at once (O(wedges) memory, the documented design).
+- `Edge` carries a `double` weight: 16 bytes per edge.
+
+Validation: `--verify --iterations 3` at 1, 2, 4 ranks, all three variants: examples (triangle, hiv, com-amazon),
+RGG2D, RHG, GNM, RMAT (n=2^14, m=2^17). ctests `katric.<graph>.tric-<variant>.<p>cores`. Still open: the
+adapter-vs-original-`main` timing comparison and the SuperMUC comparison with the IPDPS'23 logs.
+
 ## Experiments and eval
 
 - [ ] `experiments/competitors-real-world.suite.yaml` and `competitors-weak-scaling.suite.yaml`. They `import` the
       existing instance sets, so the inputs are the same as KaTric's. The old log2 generator-flag problem is gone,
       because the input comes from `--kagen_option_string`
-- [ ] Separate suites for square-p competitors (Tom2D, CombBLAS) with kaval's `--cores sqr` / `sqr-pow2`, as in
+- [ ] Separate suites for square-p competitors (Tom2D) with kaval's `--cores sqr` / `sqr-pow2`, as in
       KaCCv2's `paper-combblas`
+- [ ] TriPoll runs both `--tripoll-routing none` (the paper's setup) and `nlnr` (its best on current YGM at high p);
+      user decision 2026-11-26
 - [ ] A HavoqGT suite with 32 tasks per node (check that kaval supports `tasks_per_node` per suite)
 - [ ] Core ranges go only in the suite header comments (no `max_cores`)
-- [ ] `eval/katric_eval.py`: the `variant` column takes the `algorithm` value (plus `tric-variant` and similar).
+- [x] (TriC) `eval/katric_eval.py`: the `variant` column takes the `algorithm` value (plus `tric-variant` and similar).
       Nothing else changes, since the output format is the same
 - [ ] `experiments/local/smoke.suite.yaml`: each enabled competitor with `--verify` (core counts 1 and 4 for the 2D
       ones)
