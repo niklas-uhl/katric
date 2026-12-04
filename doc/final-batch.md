@@ -48,6 +48,11 @@ prerequisite for this batch.
 - Nothing ran yet. Next: `verify-competitors` + `verify-competitors-grape` (3 packed test jobs, 144 cores, now with LCC,
   TriPoll, Tom2D, GRAPE) and `competitors-first-look` + `-grape` (24 micro jobs, 144 / 576 cores). Run commands in the
   suite headers
+- verify-competitors job 1 (2026-12-04): no wrong count (rgg2d, RHG, plain + permuted). Most failures were timeouts
+  of --verify's sequential reference (~35 s of the 40 s limit on permuted inputs); xxtric's published buffer size
+  (-1, no cap) runs out of memory on permuted RHG. --verify dropped: counts are compared with KaTric's on the same
+  graph (`eval/katric_eval.py --counts`). KaGen graphs depend on the number of ranks, so GRAPE (1 rank per node)
+  gets a KaTric control at its rank count in verify-competitors-grape
 
 ## Before building
 

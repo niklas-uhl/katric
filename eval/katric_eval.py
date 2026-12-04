@@ -311,12 +311,37 @@ def stages(timers):
             .sort("run", "iteration", "stage"))
 
 
+def check_counts(runs):
+    """Every run's triangle count next to KaTric's (`reference`, null if the suite has no KaTric run there) on the same
+    graph: same experiment directory, KaGen option string and number of ranks (a generated graph can depend on the
+    number of ranks that generate it, so a 1-rank-per-node competitor needs a KaTric run at its rank count). `ok` is
+    null without a reference. Only the last iteration's count is stored (Adiak `triangles`); runs that crashed or
+    timed out have no profile and are missing here. KaTric itself is checked by --verify in the smoke suite and the
+    ctests."""
+    key = ["dir", "kagen_option_string", "ranks"]
+    reference = (runs.filter(pl.col("algorithm").fill_null("katric") == "katric")
+                 .group_by(key).agg(pl.col("triangles").unique().alias("reference")))
+    if (reference["reference"].list.len() > 1).any():
+        raise ValueError("KaTric runs disagree on the same graph")
+    reference = reference.with_columns(pl.col("reference").list.first())
+    return (runs.join(reference, on=key, how="left")
+            .with_columns((pl.col("triangles") == pl.col("reference")).alias("ok"))
+            .select("dir", "graph", "ranks", "threads", "variant", "triangles", "reference", "ok", "run")
+            .sort("dir", "graph", "ranks", "variant"))
+
+
 def main():
     ap = argparse.ArgumentParser(description="Mean of the per-iteration run time (maximum of the region 'total' "
                                  "across ranks) per input, configuration and core count.")
     ap.add_argument("dirs", nargs="+", help="kaval experiment directories (<suite>_<date>)")
+    ap.add_argument("--counts", action="store_true",
+                    help="instead: each run's triangle count against KaTric's on the same graph (check_counts)")
     args = ap.parse_args()
     r = load(*args.dirs)
+    if args.counts:
+        with pl.Config(tbl_rows=-1, tbl_cols=-1, tbl_width_chars=200, fmt_str_lengths=60):
+            print(check_counts(r.runs).drop("run"))
+        return
     machine = ["cluster"] if r.runs["cluster"].n_unique() > 1 else []
     keys = [*machine, "graph", *config_options(r.runs), "ranks", "threads"]
     summary = (

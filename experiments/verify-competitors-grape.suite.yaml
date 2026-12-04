@@ -1,8 +1,10 @@
-# verify-competitors for GRAPE: 1 rank per node with 48 threads (its intended configuration), on the same 3 nodes and
-# graphs (kaval scales the weak inputs by ranks x threads). Published GRAPE and --grape-global-count.
+# verify-competitors for GRAPE: 1 rank per node with 48 threads (its intended configuration), on the same 3 nodes.
+# A KaGen graph depends on the number of ranks that generate it (checked 2026-12-04: rgg2d, rhg, rmat, gnm counts
+# differ between 1, 2, 4, 8 ranks), so GRAPE's 3-rank graphs are not the 144-rank ones of verify-competitors: a KaTric
+# run at 3 ranks (one thread each) is the control. Published GRAPE and --grape-global-count.
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
-# Both verify suites in one packed call (3 test jobs, 30 + 29 + 12.5 min):
-#   just run-supermuc-experiment verify-competitors verify-competitors-grape --cores 144 --test --pack-jobs --pack-name verify-competitors --max-job-time 30m
+# Both verify suites in one packed call (3 test jobs, 30 + 29 + 18 min; distinct pack name per call on the same day):
+#   just run-supermuc-experiment verify-competitors verify-competitors-grape --cores 144 --test --pack-jobs --pack-name verify-competitors2 --max-job-time 30m
 name: verify-competitors-grape
 executable: apps/katric
 output_path_option_name: caliper-output
@@ -13,7 +15,8 @@ time_limit: 40s
 graphs:
   - import: verify-competitors
 config:
+  - algorithm: katric
+    iterations: 2
   - algorithm: grape
     grape-global-count: [false, true]
     iterations: 2
-    verify: true
