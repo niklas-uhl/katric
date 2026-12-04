@@ -203,6 +203,26 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
       ->group("TriPoll (--algorithm tripoll)");
   add_enum_option(app, "--tripoll-routing", conf.tripoll_routing)
       ->group("TriPoll (--algorithm tripoll)");
+  app.add_option("--grape-threads", conf.grape_threads,
+                 "Threads per rank; 0 = GRAPE's default (the node's hardware "
+                 "threads / ranks on the node)")
+      ->capture_default_str()
+      ->group("GRAPE (--algorithm grape)");
+  app.add_flag("--grape-global-count", conf.grape_global_count,
+               "Only the global count, without LCC's per-vertex counts and "
+               "their sync superstep (katric fork switch)")
+      ->group("GRAPE (--algorithm grape)");
+  app.add_flag("--grape-local-vertex-map", conf.grape_local_vertex_map,
+               "GRAPE's local loader (O(local) vertex index, vertices hashed "
+               "to ranks) instead of the global vertex map "
+               "and map partitioner of its published runs")
+      ->group("GRAPE (--algorithm grape)");
+  app.add_flag("--grape-lazy-pool", conf.grape_lazy_pool,
+               "Message pool starts empty, chunks allocated when used, instead "
+               "of preallocating and zeroing >= 16 MiB * (p + 1) * threads "
+               "(capped at 60 % of the node's available memory) per rank "
+               "(katric fork switch)")
+      ->group("GRAPE (--algorithm grape)");
 
   // `new` was the name of `direct` until 2026-11-20 (job files and configs
   // before); remove once they have run

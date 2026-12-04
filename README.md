@@ -56,7 +56,7 @@ To compile this project you need:
 The project ships two CMake presets, both building into `build/`:
 
 ```shell
-cmake --preset experiments      # Release, -march=native
+cmake --preset experiments      # Release, -march=native for every target (dependencies and competitors too)
 cmake --build --preset experiments
 # binary: build/apps/katric
 
@@ -69,7 +69,7 @@ For machine-specific settings (compiler, local checkouts of dependencies), copy 
 ### Competitors
 
 Competing triangle counters can be compiled into the same binary and selected with `--algorithm <name>` (see
-`doc/competitors.md`). Each is opt-in via `-DKATRIC_COMPETITOR_<NAME>=ON` (`TRIC`, `HAVOQGT`, `XXTRIC`, `LCC`, `TRIPOLL`, `TOM2D`).
+`doc/competitors.md`). Each is opt-in via `-DKATRIC_COMPETITOR_<NAME>=ON` (`TRIC`, `HAVOQGT`, `XXTRIC`, `LCC`, `TRIPOLL`, `TOM2D`, `GRAPE`).
 
 **License:** LCC and CLaMPI are GPL-3.0. A binary built with `KATRIC_COMPETITOR_LCC=ON` is therefore GPL-licensed;
 such binaries are for our own experiments and are not distributed.
