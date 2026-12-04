@@ -56,7 +56,7 @@ To compile this project you need:
 The project ships two CMake presets, both building into `build/`:
 
 ```shell
-cmake --preset experiments      # Release, -march=native
+cmake --preset experiments      # Release, -march=native for every target (dependencies and competitors too)
 cmake --build --preset experiments
 # binary: build/apps/katric
 

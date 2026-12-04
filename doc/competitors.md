@@ -300,7 +300,8 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   it Tom2D cannot run above 1024 ranks, which the TriPoll paper ran into). The rest of `nuhl-integration` (KaGen
   submodule and generator path, binary reader) is not needed. Static C library `tom2d::tom2d`, interface
   `include/tom2d.h`, built from `mpi_tc.c`, `io.c`'s exchange helpers and GKlib with GKlib's flags PRIVATE
-  (`-O3 -march=native` outside Debug, as upstream's build; no `-Werror`). `GKlibSystem.cmake` (global
+  (no `-Werror`; without its `-O3 -march=native` since 2026-12-04: optimization flags come from the build, the
+  experiments preset gives every target Release and `-march=native`). `GKlibSystem.cmake` (global
   `CMAKE_C_FLAGS`), `main`, `cmdline`, the readers, the Grappa RMAT generator and the committed build directory are
   gone. All other functions are `static`; exported are `tom2d_*`, `ancy_all2allv*` and GKlib's symbols (`gk_*`,
   `errexit`, `HTable_*`, ...), none of which anything else in katric defines.

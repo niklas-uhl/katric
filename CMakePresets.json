@@ -18,12 +18,13 @@
     },
     {
       "name": "experiments",
-      "displayName": "Experiments (Release, -march=native)",
+      "displayName": "Experiments (Release, -march=native for all targets)",
       "generator": "Unix Makefiles",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "KATRIC_CXX_FLAGS": "-march=native",
+        "CMAKE_C_FLAGS": "-march=native",
+        "CMAKE_CXX_FLAGS": "-march=native",
         "KASSERT_ASSERTION_LEVEL": "0",
         "KAMPING_ASSERTION_LEVEL": "none",
         "KATRIC_ACTIVE_LOG_LEVEL": "INFO",
