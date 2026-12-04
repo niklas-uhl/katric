@@ -1,11 +1,12 @@
-# Verification of the merged competitors (TriC, HavoqGT, xxtric) on SuperMUC-NG: every run checks its triangle count against a
-# sequential count of the graph gathered on rank 0 (--verify), with KaTric as the control. Small per-core sizes, so
-# the gathered graph fits rank 0's ~2 GB (live-journal: 69 M directed edges, ~0.6 GB). Two iterations, so that
-# reset() between iterations is checked too. HavoqGT at 48 ranks per node like everything else (IPDPS'23 used 32); RMAT
-# puts its largest hub at vertex 0, which the fork's delegate fix (niklas-uhl/havoqgt 3e8fefd) allows.
-# Build with -DKATRIC_COMPETITOR_TRIC=ON -DKATRIC_COMPETITOR_HAVOQGT=ON -DKATRIC_COMPETITOR_XXTRIC=ON (HavoqGT needs
-# Boost in the module config). Two packed test jobs:
-#   just run-supermuc-experiment verify-competitors --cores 96 --test --pack-jobs --pack-name verify-competitors --max-job-time 30m
+# Verification of the competitors on SuperMUC-NG: every run checks its triangle count against a sequential count of
+# the graph gathered on rank 0 (--verify), with KaTric as the control. Small per-core sizes, so the gathered graph
+# fits rank 0's ~2 GB (live-journal: 69 M directed edges, ~0.6 GB). Two iterations, so that reset() between
+# iterations is checked too. HavoqGT at 48 ranks per node like everything else (IPDPS'23 used 32); RMAT puts its
+# largest hub at vertex 0, which the fork's delegate fix (niklas-uhl/havoqgt 3e8fefd) allows. 144 = 12^2 cores (3
+# nodes), so that Tom2D (square p) runs too. GRAPE (1 rank per node + threads) is in verify-competitors-grape.
+# Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
+# Both verify suites in one packed call (3 test jobs, 30 + 29 + 12.5 min):
+#   just run-supermuc-experiment verify-competitors verify-competitors-grape --cores 144 --test --pack-jobs --pack-name verify-competitors --max-job-time 30m
 name: verify-competitors
 executable: apps/katric
 output_path_option_name: caliper-output
@@ -27,5 +28,15 @@ config:
     iterations: 2
     verify: true
   - algorithm: havoqgt
+    iterations: 2
+    verify: true
+  - algorithm: lcc
+    iterations: 2
+    verify: true
+  - algorithm: tripoll
+    tripoll-routing: [none, nlnr]
+    iterations: 2
+    verify: true
+  - algorithm: tom2d
     iterations: 2
     verify: true

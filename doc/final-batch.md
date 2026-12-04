@@ -41,6 +41,14 @@ prerequisite for this batch.
   command in the suite header. Cluster build needs `-DKATRIC_COMPETITOR_{TRIC,HAVOQGT,XXTRIC}=ON` (+ Boost)
 - Next: user runs `verify-competitors`; review #5-#8 after restack
 
+## State 2026-12-04
+
+- All competitors merged into `chore/modernize` (#2-#8). Preset `experiments-competitors` (= `experiments` with every
+  `KATRIC_COMPETITOR_*` on) builds the one binary for the batch
+- Nothing ran yet. Next: `verify-competitors` + `verify-competitors-grape` (3 packed test jobs, 144 cores, now with LCC,
+  TriPoll, Tom2D, GRAPE) and `competitors-first-look` + `-grape` (24 micro jobs, 144 / 576 cores). Run commands in the
+  suite headers
+
 ## Before building
 
 - [ ] Competitor stack reviewed and merged (PRs #2-#8)

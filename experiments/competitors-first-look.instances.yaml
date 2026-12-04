@@ -1,0 +1,53 @@
+# Inputs of the first competitor comparison (suite competitors-first-look): the final batch's generators, small per
+# core (2^16 vertices, 2^20 edges, as baseline-rmat) so that the competitors with O(N) memory per rank (LCC, TriC plain)
+# fit at 48 ranks per node, plus one real-world graph. Locality (rgg2d with / without permute) x degree skew (rhg,
+# rmat), and gnm as the uniform case. Time limits are per run (start-up included) and short: a competitor that needs
+# more is a finding, not something to wait for. KaTric's RMAT at this size: ~15 s start-up + ~60 s per iteration at
+# 768 cores (baseline-rmat).
+name: competitors-first-look
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: rgg2d
+    N: 16
+    M: 20
+    seed: 28475421
+    scale_weak: true
+    time_limit: 60s
+  - generator: kagen
+    type: rgg2d
+    N: 16
+    M: 20
+    permute: 1
+    seed: 28475421
+    scale_weak: true
+    time_limit: 90s
+  - generator: kagen
+    type: rhg
+    N: 16
+    M: 20
+    gamma: 2.8
+    seed: 28475421
+    scale_weak: true
+    time_limit: 90s
+  - generator: kagen
+    type: gnm-undirected
+    N: 16
+    M: 20
+    seed: 28475421
+    scale_weak: true
+    time_limit: 90s
+  - generator: kagen
+    type: rmat
+    N: 16
+    M: 20
+    seed: 28475421
+    scale_weak: true
+    time_limit: 150s
+  - generator: kagen
+    type: file
+    graph_name: live-journal
+    filename: snap/com-lj.ungraph.parhip
+    input_format: parhip
+    distribution: balance-edges
+    time_limit: 60s

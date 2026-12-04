@@ -1,0 +1,29 @@
+# First look at the competitors (doc/competitors.md) next to KaTric: which order, and who fails (out of memory,
+# timeout), at two scales. One iteration, published defaults of every competitor (no katric fork switches); KaTric
+# with its current defaults. 144 = 12^2 and 576 = 24^2 cores are full nodes and square, so Tom2D runs in the same
+# suite. GRAPE (1 rank per node + threads) is in competitors-first-look-grape. Counts are checked by
+# verify-competitors, not here (--verify gathers the graph on rank 0, too large at these sizes).
+# Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
+# Micro partition, one job per input and core count (12 jobs, the RMAT ones 25 min, + 12 GRAPE jobs):
+#   just run-supermuc-experiment competitors-first-look competitors-first-look-grape --cores 144 576
+name: competitors-first-look
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 90s
+graphs:
+  - import: competitors-first-look
+config:
+  - algorithm: katric
+    contraction: [false, true]
+  - algorithm: tric
+    tric-variant: [plain, inrecv]
+  - algorithm: xxtric
+  - algorithm: havoqgt
+  - algorithm: lcc
+  - algorithm: tripoll
+    tripoll-variant: push_pull
+    tripoll-routing: [none, nlnr]
+  - algorithm: tom2d

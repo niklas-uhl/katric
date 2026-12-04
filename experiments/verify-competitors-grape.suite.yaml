@@ -1,0 +1,19 @@
+# verify-competitors for GRAPE: 1 rank per node with 48 threads (its intended configuration), on the same 3 nodes and
+# graphs (kaval scales the weak inputs by ranks x threads). Published GRAPE and --grape-global-count.
+# Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
+# Both verify suites in one packed call (3 test jobs, 30 + 29 + 12.5 min):
+#   just run-supermuc-experiment verify-competitors verify-competitors-grape --cores 144 --test --pack-jobs --pack-name verify-competitors --max-job-time 30m
+name: verify-competitors-grape
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: grape-threads
+ncores: node-size-pow2
+threads_per_rank: [48]
+time_limit: 40s
+graphs:
+  - import: verify-competitors
+config:
+  - algorithm: grape
+    grape-global-count: [false, true]
+    iterations: 2
+    verify: true

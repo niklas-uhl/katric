@@ -30,11 +30,26 @@
         "KATRIC_ACTIVE_LOG_LEVEL": "INFO",
         "KATRIC_BUILD_TESTS": "OFF"
       }
+    },
+    {
+      "name": "experiments-competitors",
+      "inherits": "experiments",
+      "displayName": "Experiments with all competitors (doc/competitors.md; HavoqGT and TriPoll need Boost, LCC makes the binary GPL)",
+      "cacheVariables": {
+        "KATRIC_COMPETITOR_TRIC": "ON",
+        "KATRIC_COMPETITOR_XXTRIC": "ON",
+        "KATRIC_COMPETITOR_LCC": "ON",
+        "KATRIC_COMPETITOR_HAVOQGT": "ON",
+        "KATRIC_COMPETITOR_GRAPE": "ON",
+        "KATRIC_COMPETITOR_TOM2D": "ON",
+        "KATRIC_COMPETITOR_TRIPOLL": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
-    { "name": "experiments", "configurePreset": "experiments" }
+    { "name": "experiments", "configurePreset": "experiments" },
+    { "name": "experiments-competitors", "configurePreset": "experiments-competitors" }
   ],
   "testPresets": [
     {

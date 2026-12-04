@@ -6,6 +6,7 @@ SLURM job files. Requires [`just`](https://github.com/casey/just) and [`uv`](htt
 
 ```shell
 cmake --preset experiments && cmake --build --preset experiments   # binary: build/apps/katric
+cmake --preset experiments-competitors && cmake --build --preset experiments-competitors   # same, with all competitors
 just kaval                                  # clone kaval into ./kaval at the commit pinned in the justfile
 just list                                   # suites in experiments/
 just run-local                              # the smoke suite on the example graphs, 2 and 4 cores, with --verify
@@ -58,6 +59,8 @@ BriefKAsten branches and were removed (last in `b830559`).
 | `paper-real-world` | Strong scaling of DiTriC (`patric`) and CETRIC (`cetric-x`), 512 to 32768 cores |
 | `paper-weak-scaling` | Weak scaling on RGG 2D, RHG and GNM, 512 to 32768 cores |
 | `paper-hybrid-real-world` | Hybrid CETRIC (MPI + TBB), 1 to 48 threads per rank |
+| `verify-competitors` (+ `-grape`) | `--verify`, 2 iterations, every competitor and KaTric on small generated inputs and live-journal, at 144 cores (square, for Tom2D); GRAPE at 1 rank per node x 48 threads |
+| `competitors-first-look` (+ `-grape`) | First comparison: KaTric (DiTriC / CETRIC, defaults) and every competitor with its published defaults, 1 iteration, at 144 and 576 cores, on rgg2d (plain / permuted), RHG, GNM, RMAT (2^16 vertices per core) and live-journal |
 | `phases` | Phase breakdown of DiTriC and CETRIC (one thread per rank) on RGG 2D / RHG with and without vertex permutation (locality x skew), node multiples up to 3072 cores |
 | `lb-cost` | DiTriC on RHG with primary load balancing `none` / `DPD` / `IDPD`, 48 to 768 cores (idea 9) |
 | `lb-cost-rmat` | `lb-cost` on RMAT (the worst imbalance), 48 and 192 cores |
