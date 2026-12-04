@@ -80,6 +80,7 @@ public:
     if (conf.grape_threads > 0) {
       engine_spec_.thread_num = static_cast<std::uint32_t>(conf.grape_threads);
     }
+    engine_spec_.lazy_message_pool = conf.grape_lazy_pool;
   }
 
   void ingest(kagen::Graph&& input) override {

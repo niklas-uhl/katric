@@ -182,6 +182,13 @@ enough to decide whether to drop one.
     with one buffer per destination. With many ranks per node this runs out of memory already at moderate p (e.g.
     p = 192, 1 thread: ≥ 3 GiB per rank, 48 ranks per node). Patching this on the fork would change GRAPE; use its
     intended rank layout instead and say so.
+    It also bites at 1 rank per node: with 48 threads the floor is ~49 GiB at p = 64 and reaches the cap (~55 GB of a
+    96 GB node) from ~70 nodes on, zeroed in one thread inside `preprocessing` on every run, leaving ~40 % of the
+    node for the graph. The zeroing buys nothing: `take()` allocates a chunk when the pool is empty, and untouched
+    pages of the channels' per-destination chunks are not resident. Switch **`--grape-lazy-pool`** (fork, off = as
+    published, user decision 2026-12-04): the pool starts empty. Measured (laptop, Release, R-MAT 2^20 / 2^24, 1 rank,
+    8 threads, global count): −270 MB peak (the floor 16 MiB · 2 · 8), total 3.6 → 3.4 s; the false-sharing fix
+    below gave 4.4 → 3.6 s.
 
   Expect: it holds all ghost neighbourhoods at once (no buffered/async processing), so memory and skew at high p are
   where KaTric should differ. Its own numbers (LCC, `GraphalyticsReport.md`): graph500-28/29/30 in 60/137/318 s on
@@ -263,6 +270,8 @@ that (`bufastric`, `hashfastric2` identical).
   for the per-vertex counts). This is exactly what GRAPE's driver times as "run algorithm". `count_t` = `uint64_t`.
 - **`--grape-global-count`** (fork switch in both `LCCOpt` variants): the same intersections, counted per thread
   instead of added to all three vertices, no sync superstep; each triangle is found once, at its lowest-ordered vertex.
+  Each vertex's triangles are summed locally and added to the thread's entry once per vertex (2026-12-04; before, the
+  entries, which share cache lines, were written per intersection or per triangle: false sharing with many threads).
 - **Threads:** `--grape-threads`, 0 = its default (`MultiProcessSpec`: hardware threads / ranks on the node); ctests 1.
   `main` requests `MPI_THREAD_MULTIPLE` when `--algorithm grape` is on the command line; the adapter checks the level.
 - **Constraints:** `MPI_COMM_WORLD`; `vid_t` = `uint32_t` as published, so a fragment's local ids (inner + ghost

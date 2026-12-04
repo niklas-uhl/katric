@@ -217,6 +217,12 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "to ranks) instead of the global vertex map "
                "and map partitioner of its published runs")
       ->group("GRAPE (--algorithm grape)");
+  app.add_flag("--grape-lazy-pool", conf.grape_lazy_pool,
+               "Message pool starts empty, chunks allocated when used, instead "
+               "of preallocating and zeroing >= 16 MiB * (p + 1) * threads "
+               "(capped at 60 % of the node's available memory) per rank "
+               "(katric fork switch)")
+      ->group("GRAPE (--algorithm grape)");
 
   // `new` was the name of `direct` until 2026-11-20 (job files and configs
   // before); remove once they have run

@@ -213,6 +213,10 @@ struct Config {
   /// GRAPE: its local loader (O(local) vertex index, vertices hashed to ranks)
   /// instead of the global vertex map + map partitioner of its published runs
   bool grape_local_vertex_map = false;
+  /// GRAPE (katric fork switch, off: as published): the message pool starts
+  /// empty instead of preallocated and zeroed (>= 16 MiB * (p + 1) * threads,
+  /// capped at 60 % of the node's available memory)
+  bool grape_lazy_pool = false;
 
   bool pseudo2core = false;
   /// Global phase: each rank gets only the part of N+(v) from its first
