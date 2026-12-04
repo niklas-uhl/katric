@@ -250,6 +250,38 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   comparison). For the paper: one sentence in related work (CombBLAS/GraphBLAS TC is masked SpGEMM; no public
   distributed implementation).
 
+### Tom2D: findings (2026-11-26)
+
+- **Fork:** `niklas-uhl/2DTriangleCounting`, branch `katric` on upstream master `f704a53` (2019, frozen) + a
+  cherry-pick of `650d720` from `nuhl-integration` (heap request arrays instead of the hard `NPROCS = 1024`; without
+  it Tom2D cannot run above 1024 ranks, which the TriPoll paper ran into). The rest of `nuhl-integration` (KaGen
+  submodule and generator path, binary reader) is not needed. Static C library `tom2d::tom2d`, interface
+  `include/tom2d.h`, built from `mpi_tc.c`, `io.c`'s exchange helpers and GKlib with GKlib's flags PRIVATE
+  (`-O3 -march=native` outside Debug, as upstream's build; no `-Werror`). `GKlibSystem.cmake` (global
+  `CMAKE_C_FLAGS`), `main`, `cmdline`, the readers, the Grappa RMAT generator and the committed build directory are
+  gone. All other functions are `static`; exported are `tom2d_*`, `ancy_all2allv*` and GKlib's symbols (`gk_*`,
+  `errexit`, `HTable_*`, ...), none of which anything else in katric defines.
+- **Native input:** its readers' output, a 1D-distributed CSR (`vtxdist`, local `xadj`, 64-bit global ids in `adjncy`,
+  both directions). KaGen's distribution is kept. Tom2D sorts the neighbourhoods itself (in preprocessing).
+- **Regions:** `mpitc_MapJIK2D` split at its own timer boundary. `preprocessing` = `tom2d_preprocess` (its `timer_1`:
+  cyclic redistribution, degree ordering by a distributed counting sort, upper/lower split, transposes); `counting` =
+  `tom2d_count` (its `timer_2`: row/column communicators, Cannon's √p shifts with the kernel, global sum). It takes
+  ownership of the CSR and frees it, so `reset()` hands it fresh `malloc`'d copies (untimed).
+- **Constraints:** `MPI_COMM_WORLD`, perfect square p (both checked in the constructor), < 2^31 local vertices per rank
+  (checked). Pure MPI (no OpenMP in the counter). Whether a global n ≥ 2^31 works is untested.
+- **Fixed (marked `// katric:`, user decision):** the kernel's per-vertex counter `ltriangles` was `int32_t` (the
+  authors' comment asks whether it should be `int64_t`); the row and column communicators were never freed (two per
+  call); the count is `MPI_Allreduce`d instead of reduced to rank 0. Upstream also declares
+  `mpitc_blobBytesBlockCyclic` as `int64_t` in `proto.h` but defines it `ssize_t` (only an error on macOS); on the
+  fork the function is static with a matching prototype.
+- **Validation:** `--verify --iterations 2` at 1, 4, 9 ranks: RGG2D, RHG, GNM, RMAT (n=2^14, m=2^17); ctests
+  `katric.<graph>.tom2d.<1,4>cores` on the example set. The harness got a per-p expected count
+  (`expected_<graph>_<p>`): KaGen's rgg2d is a different graph on 1 rank (416390 triangles = its reference count).
+  Non-square p is rejected.
+- **Against the original:** upstream `f704a53` + `650d720` (its own METIS reader) vs. the adapter (KaGen's METIS
+  reader, `balance-vertices`), com-amazon, 4 ranks, Release, 5 runs each: preprocessing 0.044–0.049 s vs.
+  0.041–0.050 s, counting 0.009 s vs. 0.008–0.010 s, same count. Within noise.
+
 ### TriPoll: findings (2026-11-26)
 
 - **YGM version:** TriPoll's CMake fetched YGM's `develop` branch, which no longer exists, so upstream TriPoll does not
