@@ -1,5 +1,6 @@
 # Selected inputs for the competitor verification: each generator of the final batch, with and without locality,
-# small per core (2^14 vertices, 2^18 edges), plus one real-world graph that fits rank 0 for --verify.
+# small per core (2^14 vertices, 2^18 edges), plus one real-world graph.
+# Time limits: 2026-12-04 LCC needed 34 s per iteration on live-journal at 144 cores.
 name: verify-competitors
 root: ${WORK_pn72pu}/graphs
 graphs:
@@ -43,10 +44,11 @@ graphs:
     M: 18
     seed: 28475421
     scale_weak: true
+    time_limit: 60s
   - generator: kagen
     type: file
     graph_name: live-journal
     filename: snap/com-lj.ungraph.parhip
     input_format: parhip
     distribution: balance-edges
-    time_limit: 90s
+    time_limit: 120s

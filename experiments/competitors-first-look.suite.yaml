@@ -4,7 +4,7 @@
 # suite. GRAPE (1 rank per node + threads) is in competitors-first-look-grape. Counts: against KaTric's in the same
 # suite (`uv run --group eval eval/katric_eval.py --counts <dir>`).
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
-# Micro partition, one job per input and core count (12 jobs, the RMAT ones 25 min, + 12 GRAPE jobs):
+# Micro partition, one job per input and core count (12 jobs of 4 to 50 min, + 12 GRAPE jobs):
 #   just run-supermuc-experiment competitors-first-look competitors-first-look-grape --cores 144 576
 name: competitors-first-look
 executable: apps/katric

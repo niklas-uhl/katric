@@ -3,7 +3,8 @@
 # fit at 48 ranks per node, plus one real-world graph. Locality (rgg2d with / without permute) x degree skew (rhg,
 # rmat), and gnm as the uniform case. Time limits are per run (start-up included) and short: a competitor that needs
 # more is a finding, not something to wait for. KaTric's RMAT at this size: ~15 s start-up + ~60 s per iteration at
-# 768 cores (baseline-rmat).
+# 768 cores (baseline-rmat). Raised 2026-12-04 after verify-competitors (4x smaller per core): TriC, HavoqGT, LCC took
+# 5-9 s per iteration on RHG and permuted inputs, LCC 34 s on live-journal.
 name: competitors-first-look
 root: ${WORK_pn72pu}/graphs
 graphs:
@@ -13,7 +14,7 @@ graphs:
     M: 20
     seed: 28475421
     scale_weak: true
-    time_limit: 60s
+    time_limit: 120s
   - generator: kagen
     type: rgg2d
     N: 16
@@ -21,7 +22,7 @@ graphs:
     permute: 1
     seed: 28475421
     scale_weak: true
-    time_limit: 90s
+    time_limit: 180s
   - generator: kagen
     type: rhg
     N: 16
@@ -29,25 +30,25 @@ graphs:
     gamma: 2.8
     seed: 28475421
     scale_weak: true
-    time_limit: 90s
+    time_limit: 180s
   - generator: kagen
     type: gnm-undirected
     N: 16
     M: 20
     seed: 28475421
     scale_weak: true
-    time_limit: 90s
+    time_limit: 180s
   - generator: kagen
     type: rmat
     N: 16
     M: 20
     seed: 28475421
     scale_weak: true
-    time_limit: 150s
+    time_limit: 300s
   - generator: kagen
     type: file
     graph_name: live-journal
     filename: snap/com-lj.ungraph.parhip
     input_format: parhip
     distribution: balance-edges
-    time_limit: 60s
+    time_limit: 180s
