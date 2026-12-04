@@ -250,6 +250,43 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   comparison). For the paper: one sentence in related work (CombBLAS/GraphBLAS TC is masked SpGEMM; no public
   distributed implementation).
 
+### TriPoll: findings (2026-11-26)
+
+- **YGM version:** TriPoll's CMake fetched YGM's `develop` branch, which no longer exists, so upstream TriPoll does not
+  build today. Its code was last updated 2023-07 "to current YGM develop", which YGM squash-merged into v0.6. Both v0.6
+  (one missing `<algorithm>` include) and master were easy to build; the user chose **YGM master** (`0072d87`, v0.9 +
+  hubcast, 2026-08) as the fairer comparison (2.5 more years of YGM's communication layer), no A/B against v0.6.
+- **Fork:** `niklas-uhl/tripoll`, branch `katric` on `LLNL/tripoll` main `ccfe8a0` (MIT): INTERFACE `tripoll::tripoll`
+  over `tripoll::ygm`, an INTERFACE target the fork declares over YGM's `include/` (YGM's own CMake is not run: it
+  downloads Boost from source and builds Arrow/Parquet and Boost.JSON, none used here). Dependencies: MPI, Boost
+  headers, spdlog (header-only; katric's), cereal v1.3.2 headers. Drivers, RMAT generator and `hash.hpp` removed.
+  Port to YGM master, no algorithmic change: `ygm::utility::timer`, `YGM_ASSERT_RELEASE`, `partitioner.owner`,
+  `gather_topk`, missing std includes, `std::max<uint64_t>` (macOS `size_t` ≠ `uint64_t`).
+- **Native input:** an edge list fed to `undirected_graph::async_add_edge`, which stores both directions on the ranks
+  YGM's hash partitioner picks. `ingest` keeps only u < v (KaGen has both directions), so the drivers'
+  `uniquify_edges` (sort + dedup for RMAT's duplicates) is skipped, as LCC's `mirror()`.
+- **Regions:** `preprocessing` = `async_add_edge` of all edges + `make_dodgr` (degree order, `uint32_t` as its drivers;
+  the drivers call this preprocessing too); `counting` = `tc_push_only` / `tc_push_pull` + a sum. Both graphs live only
+  in `run()`, `reset()` is a no-op. The `ygm::comm` is created once in the constructor (untimed), from katric's
+  communicator (no `MPI_COMM_WORLD` restriction, no MPI thread level: YGM has no threads).
+- **Options:** `--tripoll-variant push-pull|push-only` (default push-pull), `--tripoll-routing none|nr|nlnr` (sets
+  `YGM_COMM_ROUTING` before the communicator is created; default `none`, YGM's default).
+- **The paper's setup** (Steil et al., SC'21, `~/Documents/References/Steil2021`; the repo has no experiment scripts):
+  - Push-Pull everywhere (strong and weak scaling, the competitor table); push-only only as the baseline of its §5.10.
+  - YGM of 2021 aggregated per rank only, i.e. today's `none`. The authors blame their slowdown from 128 to 256 nodes
+    on that and name node-level aggregation as the remedy (§5.4). The later YGM paper (Steil et al. 2023) shows the
+    effect of routing on an embedding benchmark from 64 to 512 nodes: parallel efficiency 26 % without routing, 61 %
+    NR, 98 % NLNR.
+  - 24 ranks per node (all cores of Catalyst, MPI only) for the scaling runs; 1024 cores on 64 nodes (16 per node) for
+    the comparison with HavoqGT (Pearce et al.), Tom2D and TriC. YGM's logger is off and its
+  welcome message is not printed by default.
+- **As published, not changed:** the triangle callback is called through an uninitialized pointer to its (stateless)
+  type, so it counts into a global; `tc_push_*` print a few `cout0` lines; their `static num_edges_sent` is never reset,
+  so the "Sent a total of N edges" line accumulates over iterations (log only).
+- **Validation:** `--verify --iterations 2` at 1, 2, 4 ranks, both variants: RGG2D, RHG, GNM, RMAT (n=2^14, m=2^17); ctests
+  `katric.<graph>.tripoll-{push-only,push-pull,nlnr}.<2,4>cores` on the full example set (24 tests). The comparison
+  with the original driver is not possible: upstream does not build (see YGM version).
+
 ### HavoqGT: findings (2026-11-24)
 
 - **2026-11-26:** HavoqGT's bundled old YGM (mailboxes, `comm_exchanger`, `mpi.hpp`) moved to `include/havoqgt/ygm/`,

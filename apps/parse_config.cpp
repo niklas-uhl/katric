@@ -199,6 +199,10 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "--lcc-cache-size take effect (offsets cache 3.2 N bytes, "
                "O(N) memory per rank); as published they have none")
       ->group("LCC (--algorithm lcc)");
+  add_enum_option(app, "--tripoll-variant", conf.tripoll_variant)
+      ->group("TriPoll (--algorithm tripoll)");
+  add_enum_option(app, "--tripoll-routing", conf.tripoll_routing)
+      ->group("TriPoll (--algorithm tripoll)");
 
   // `new` was the name of `direct` until 2026-11-20 (job files and configs
   // before); remove once they have run
