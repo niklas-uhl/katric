@@ -13,6 +13,8 @@ just run-local                              # the smoke suite on the example gra
 just run-supermuc-experiment paper-real-world   # module config `katric`, SLURM account from PROJECT (.env)
 just fetch-from-supermuc                    # rsync experiment_data/ into eval/data/supermuc
 just summary eval/data/supermuc/<suite>_<date>   # mean run time per input, configuration and core count
+uv run --group eval eval/katric_eval.py --status eval/data/supermuc   # how every run ended (timeout, out of memory, ...)
+uv run --group eval eval/katric_eval.py --counts eval/data/supermuc/<suite>_<date>   # counts against KaTric's
 ```
 
 kaval passes `--caliper-output <run>` to every run, so each run writes `<run>.cali` (spot profile: region times and

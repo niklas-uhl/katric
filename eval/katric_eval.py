@@ -32,6 +32,7 @@ itself, e.g. for its tree view.
 import argparse
 import json
 import math
+import re
 import sys
 import warnings
 from dataclasses import dataclass
@@ -330,13 +331,107 @@ def check_counts(runs):
             .sort("dir", "graph", "ranks", "variant"))
 
 
+_RUN_NAME = re.compile(r"(?P<suite>.+?)-in(?P<input>\d+_.+)-r(?P<ranks>\d+)-t(?P<threads>\d+)-c(?P<config>\d+)-s\d+")
+
+
+def _log_segments(log):
+    """{run name: its lines} of a kaval job log (`[LOG] Starting <run>` ... `[LOG] Finished <run> in <s> seconds`)."""
+    segments, current = {}, None
+    for line in log.read_text(errors="replace").splitlines():
+        if line.startswith("[LOG] Starting "):
+            current = line.removeprefix("[LOG] Starting ").strip()
+            segments[current] = []
+        elif current is not None:
+            segments[current].append(line)
+    return segments
+
+
+def _status(lines):
+    """A run's status and wall time from its log lines."""
+    wall = None
+    for line in lines:
+        if m := re.match(r"\[LOG\] Finished \S+ in ([\d.]+) seconds", line):
+            wall = float(m[1])
+    text = "\n".join(lines)
+    if "I_MPI_JOB_TIMEOUT" in text:
+        return "timeout", wall
+    if m := re.search(r"KILLED BY SIGNAL: (\d+)", text):
+        return {"9": "killed (out of memory?)", "6": "aborted", "11": "segfault"}.get(m[1], f"signal {m[1]}"), wall
+    if wall is None:
+        return "unfinished", wall  # job ended (wall time) or still running when pulled
+    iterations = [re.search(r"iteration (\d+)/(\d+):", line) for line in lines]
+    if any(m and m[1] == m[2] for m in iterations):
+        return "ok", wall
+    return "error", wall
+
+
+def run_status(*dirs):
+    """One row per run that a job file of these kaval experiment directories lists: `status` from the job logs (ok,
+    timeout = the per-run limit `limit` in seconds, killed (out of memory?) = SIGKILL, aborted = SIGABRT e.g.
+    bad_alloc, segfault, unfinished = no end in the log (job wall time, or still running when pulled), error = ended
+    without its last iteration, not started = in no log), `wall` (seconds, start-up included). Failed runs have no
+    profile, so this is where they show up. Packed jobs keep job files and logs in the pack's directory
+    (<pack-name>_<date>), the runs' config.json in the suite's (<suite>_<date>), so pass both, or a directory holding
+    them (e.g. eval/data/supermuc). A run submitted several times (a rerun, possibly under another pack name) counts
+    from its newest job file only, with the logs of that job's directory: until they are pulled it is "not started".
+    The labels (`options`) come from the suite's config.json, which a rerun on the same day overwrites, so they fit
+    only the newest submission."""
+    roots = []
+    for d in map(Path, dirs):
+        is_experiment = (d / "jobfiles").is_dir() or (d / "output").is_dir()
+        roots += [d] if is_experiment else sorted(p for p in d.iterdir() if p.is_dir())
+    submission, configs = {}, {}  # run name -> (job file mtime, date, limit, the job directory's log segments)
+    for d in roots:
+        date = re.search(r"_(\d\d_\d\d_\d\d)$", d.name)
+        segments, log_of = {}, {}
+        for log in (d / "output").glob("*-log.txt"):
+            for name, lines in _log_segments(log).items():
+                segments[name], log_of[name] = lines, str(log)
+        for job in (f for f in (d / "jobfiles").rglob("*") if f.is_file()):
+            mtime, name = job.stat().st_mtime, None
+            for line in job.read_text(errors="replace").splitlines():
+                if m := re.match(r'echo "\[LOG\] Starting (\S+)"', line):
+                    name = m[1]
+                    if name not in submission or submission[name]["mtime"] <= mtime:
+                        submission[name] = {"mtime": mtime, "date": date[1] if date else None, "limit": None,
+                                            "lines": segments.get(name), "log": log_of.get(name)}
+                    else:
+                        name = None  # an older submission of this run
+                elif name and (m := re.search(r"I_MPI_JOB_TIMEOUT=(\d+)", line)):
+                    submission[name]["limit"] = int(m[1])
+        if (d / "output" / "config.json").is_file():
+            configs[d.name] = json.loads((d / "output" / "config.json").read_text())
+    rows = []
+    for name, sub in submission.items():
+        m = _RUN_NAME.fullmatch(name)
+        if m is None:
+            continue
+        config = configs.get(f"{m['suite']}_{sub['date']}", [])
+        options = config[int(m["config"])] if int(m["config"]) < len(config) else {}
+        status, wall = _status(sub["lines"]) if sub["lines"] is not None else ("not started", None)
+        rows.append({"suite": m["suite"], "input": m["input"], "ranks": int(m["ranks"]), "threads": int(m["threads"]),
+                     "config": int(m["config"]),
+                     "options": " ".join(f"{k}={v}" for k, v in options.items() if k != "idx"),
+                     "status": status, "wall": wall, "limit": sub["limit"], "log": sub["log"],
+                     "name": name})
+    return pl.DataFrame(rows).sort("suite", "input", "ranks", "config")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Mean of the per-iteration run time (maximum of the region 'total' "
                                  "across ranks) per input, configuration and core count.")
     ap.add_argument("dirs", nargs="+", help="kaval experiment directories (<suite>_<date>)")
     ap.add_argument("--counts", action="store_true",
                     help="instead: each run's triangle count against KaTric's on the same graph (check_counts)")
+    ap.add_argument("--status", action="store_true",
+                    help="instead: every run of the job files and how it ended, failures listed (run_status)")
     args = ap.parse_args()
+    if args.status:
+        status = run_status(*args.dirs)
+        with pl.Config(tbl_rows=-1, tbl_cols=-1, tbl_width_chars=220, fmt_str_lengths=70):
+            print(status.group_by("suite", "status").len().sort("suite", "status"))
+            print(status.filter(pl.col("status") != "ok").drop("name", "suite"))
+        return
     r = load(*args.dirs)
     if args.counts:
         with pl.Config(tbl_rows=-1, tbl_cols=-1, tbl_width_chars=200, fmt_str_lengths=60):
