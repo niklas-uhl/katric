@@ -305,7 +305,8 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   allreduce), as LCC's own timer around `lcc_func_bin_simd`. The edge list is copied in `reset()` (untimed), since LCC
   takes ownership and reallocates it. Everything else is rebuilt per run.
 - **Options:** `--lcc-cache-size` (LCC's hard-coded 8 GiB), `--lcc-degree-reduction` (its `-H 1`, off by default),
-  `--lcc-trim-memory` (katric switch, below). OpenMP threads via `OMP_NUM_THREADS` (ctests: 1).
+  `--lcc-trim-memory` and `--lcc-apply-cache-size` (katric switches, below). OpenMP threads via `OMP_NUM_THREADS`
+  (ctests: 1).
 - **CLaMPI's cache sizes (2026-12-04):** `--lcc-cache-size` has no effect, and had none in the published code either.
   LCC derives the cache sizes from it (3.2 N bytes for the offsets cache, the rest and N · f² hash-table entries for
   the adjacency cache) and passes them to CLaMPI through `setenv("CL_MEM_SIZE" / "CL_HT_ENTRIES")` before creating
@@ -314,7 +315,14 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   unless the variables are set in the job's environment. Checked: `--lcc-cache-size 1 GiB` gives `mem_size 128 MiB`
   in CLaMPI's `INIT` line; `CL_MEM_SIZE=32 MiB` in the environment gives 32 MiB. Consequences: CLaMPI's memory is not
   O(N) and not 8 GiB, so 48 ranks per node is not ruled out by the cache; and the adaptive scheme prints its stats to
-  stdout inside the timed kernel (as published). Making LCC's sizing take effect would change LCC; not done.
+  stdout inside the timed kernel (as published).
+  Switch **`--lcc-apply-cache-size`** (off = as published, user decision 2026-12-04) makes LCC's sizes take effect:
+  CLaMPI's fork got `cl_set_sizes()`, which `set_clampi_params()` calls under the switch; hash-table entries are
+  capped at 2^31 − 1 (CLaMPI counts 2 · entries in 32 bits), and 3.2 N > `--lcc-cache-size` aborts instead of
+  wrapping around. Cost: O(N) per rank, mostly the offsets cache's 1.6 N hash-table entries (each with a descriptor
+  pair, ~150 bytes). Measured: rgg2d N = 2^20 on 2 ranks, +330–390 MB peak per rank (~350 bytes per vertex), same
+  count, kernel 4.2 → 5.2 s. So at ~2 GB per rank (48 ranks per node) it fits only up to N of a few million, at 1
+  rank per node up to N ≈ 2.5e8.
 - **Constraints:** `MPI_COMM_WORLD`; N < 2^32 (local and remote ids are 32-bit, `MPI_UINT32_T` in the `Get`s and
   `__builtin_clz` in the kernel, so `_LARGE_LVERTS_NUM` is no working switch). Enough up to ~12k cores: the largest
   weak-scaling N is 12288 · 2^18 ≈ 3.2e9, hyperlink2012 has 3.56e9 vertices; 64-bit ids would double LCC's RMA volume,
