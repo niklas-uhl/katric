@@ -304,13 +304,32 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
 - **Regions:** `preprocessing` = setup + preprocess; `counting` = `lcc_count` (window creation, CLaMPI caches, kernel,
   allreduce), as LCC's own timer around `lcc_func_bin_simd`. The edge list is copied in `reset()` (untimed), since LCC
   takes ownership and reallocates it. Everything else is rebuilt per run.
-- **Options:** `--lcc-cache-size` (bytes per rank for CLaMPI's caches, allocated up front; LCC hard-coded 8 GiB, which
-  rules out many ranks per node: 1 rank per node + OpenMP threads is its natural layout), `--lcc-degree-reduction`
-  (its `-H 1`, off by default). OpenMP threads via `OMP_NUM_THREADS` (ctests: 1).
-- **Constraints:** `MPI_COMM_WORLD`; N < 2^32 (local and remote ids are 32-bit, `MPI_UINT32_T` in the `Get`s), so the
-  largest weak-scaling inputs cannot run; at most 1024 ranks (`MAX_PROC_J`); < 2^31 edges per rank (`int ned`); O(N)
-  arrays per rank (`row_pp = N`: receive buffers, `reach`, degrees; CLaMPI index 3.2 N bytes).
+- **Options:** `--lcc-cache-size` (LCC's hard-coded 8 GiB), `--lcc-degree-reduction` (its `-H 1`, off by default),
+  `--lcc-trim-memory` (katric switch, below). OpenMP threads via `OMP_NUM_THREADS` (ctests: 1).
+- **CLaMPI's cache sizes (2026-12-04):** `--lcc-cache-size` has no effect, and had none in the published code either.
+  LCC derives the cache sizes from it (3.2 N bytes for the offsets cache, the rest and N · f² hash-table entries for
+  the adjacency cache) and passes them to CLaMPI through `setenv("CL_MEM_SIZE" / "CL_HT_ENTRIES")` before creating
+  the windows. CLaMPI reads those variables only in `cl_init()`, which LCC's `main()` called at startup, before the
+  kernel. So both windows start with CLaMPI's defaults (128 MiB, 2000 entries) and grow with its adaptive scheme,
+  unless the variables are set in the job's environment. Checked: `--lcc-cache-size 1 GiB` gives `mem_size 128 MiB`
+  in CLaMPI's `INIT` line; `CL_MEM_SIZE=32 MiB` in the environment gives 32 MiB. Consequences: CLaMPI's memory is not
+  O(N) and not 8 GiB, so 48 ranks per node is not ruled out by the cache; and the adaptive scheme prints its stats to
+  stdout inside the timed kernel (as published). Making LCC's sizing take effect would change LCC; not done.
+- **Constraints:** `MPI_COMM_WORLD`; N < 2^32 (local and remote ids are 32-bit, `MPI_UINT32_T` in the `Get`s and
+  `__builtin_clz` in the kernel, so `_LARGE_LVERTS_NUM` is no working switch). Enough up to ~12k cores: the largest
+  weak-scaling N is 12288 · 2^18 ≈ 3.2e9, hyperlink2012 has 3.56e9 vertices; 64-bit ids would double LCC's RMA volume,
+  so we keep 32 bits. < 2^31 edges per rank (`int ned`). Any number of ranks (the 1024 limit is gone, below).
+- **O(N) memory per rank** (R = 1, so `row_pp = N`), all `Malloc`, which zeroes, so resident and memset in timed
+  regions: the degree array of the preprocessing (4N bytes, never read; `norm_graph` only ever increments the entry
+  of the first edge's head), `reach` (4N bytes, never read, with `--lcc-degree-reduction` also an allreduce over N
+  entries) and the kernel's two receive buffers (8N bytes, only ever hold one neighbourhood). Switch
+  **`--lcc-trim-memory`** (off = as published) leaves out the first two and sizes the buffers to the global maximum
+  degree (one `MPI_Allreduce(MAX)` in `preprocessing`). Same count; per rank O(N/p + m/p + max degree) remains.
 - **Fixed (marked `// katric:`):**
+  - LCC (2026-12-04): `pmesh[MAX_PROC_I][MAX_PROC_J]` (4 MiB per rank) was filled in setup and never read; its size
+    was the only reason for the limit of 1024 ranks. Removed, with the range check.
+  - LCC (2026-12-04): the per-vertex triangle counters of the kernel (`counter`, `local_counter`, `reduction[]`) were
+    32-bit; a hub can have more triangles. Now 64-bit (differs from the published code only where it overflowed).
   - LCC: the offsets window had `col_bl` entries, the kernel reads `col[v + 1]` (MPI_ERR_RMA_RANGE for the last local
     vertex with Open MPI); `nglobal_ed` from an `int` passed as `MPI_UINT64_T`.
   - CLaMPI: the window mode was read into one `char` (1 byte overflow) and compared with / assigned string constants,

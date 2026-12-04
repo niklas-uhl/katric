@@ -175,10 +175,14 @@ struct Config {
   /// xxtric's per-rank buffer size (its `-s`); -1, its default, means twice
   /// the number of ghost entries, i.e. no cap
   std::int64_t xxtric_buffer_size = -1;
-  /// LCC: bytes per rank for CLaMPI's RMA caches (LCC hard-coded 8 GiB)
+  /// LCC: bytes per rank for CLaMPI's RMA caches (LCC hard-coded 8 GiB). No
+  /// effect, as published: CLaMPI read its sizes before LCC sets them
   std::uint64_t lcc_cache_size = 8589934592ULL;
   /// LCC's -H 1: remove degree-1 vertices first (off by default, as in LCC)
   bool lcc_degree_reduction = false;
+  /// katric switch (off: as published): leave out LCC's unread O(N) arrays,
+  /// receive buffers sized to the maximum degree instead of N
+  bool lcc_trim_memory = false;
 
   bool pseudo2core = false;
   /// Global phase: each rank gets only the part of N+(v) from its first

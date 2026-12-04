@@ -91,7 +91,8 @@ public:
   void run() override {
     lcc_options const options{
         .clampi_cache_size = conf_.lcc_cache_size,
-        .degree_reduction = conf_.lcc_degree_reduction ? 1 : 0};
+        .degree_reduction = conf_.lcc_degree_reduction ? 1 : 0,
+        .trim_memory = conf_.lcc_trim_memory ? 1 : 0};
     {
       CALI_CXX_MARK_SCOPE("preprocessing");
       lcc_setup(n_, &options);

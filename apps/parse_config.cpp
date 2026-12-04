@@ -179,12 +179,19 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
       ->capture_default_str()
       ->group("xxtric (--algorithm xxtric)");
   app.add_option("--lcc-cache-size", conf.lcc_cache_size,
-                 "Bytes per rank for CLaMPI's RMA caches (allocated up front; "
-                 "LCC hard-coded 8 GiB)")
+                 "Bytes per rank LCC computes CLaMPI's cache sizes from (LCC "
+                 "hard-coded 8 GiB). No effect, as published: CLaMPI reads "
+                 "its sizes at startup from CL_MEM_SIZE / CL_HT_ENTRIES "
+                 "(default 128 MiB, 2000 entries, then adaptive)")
       ->capture_default_str()
       ->group("LCC (--algorithm lcc)");
   app.add_flag("--lcc-degree-reduction", conf.lcc_degree_reduction,
                "Remove degree-1 vertices before partitioning (LCC's -H 1)")
+      ->group("LCC (--algorithm lcc)");
+  app.add_flag("--lcc-trim-memory", conf.lcc_trim_memory,
+               "Not in LCC: leave out its O(N) arrays that it never reads, "
+               "and size the receive buffers to the maximum degree instead "
+               "of N (same count, less memory)")
       ->group("LCC (--algorithm lcc)");
 
   // `new` was the name of `direct` until 2026-11-20 (job files and configs
