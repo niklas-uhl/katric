@@ -294,6 +294,14 @@ that (`bufastric`, `hashfastric2` identical).
   takes ~46 s at this size per rank (flat from 3 to 12 ranks on rgg2d / RHG), so the crash is ~10-20 s into
   `preprocessing` (GRAPE's loader or `Worker::Init`); at 3 ranks `preprocessing` took 53 s. Permuted rgg2d and GNM timed
   out at 12 ranks (180 s; at 3 ranks `preprocessing` alone took 84 s), so they say nothing either way.
+  - **Stack trace (grape-segfault, 2026-12-07):** all three arms (published, lazy pool, local vertex map) crash the
+    same way, in KaGen, before GRAPE runs: `kagen::EdgeListOnlyGenerator::FinalizeCSR` (from
+    `GenerateFromOptionString`), at a heap address just past a page boundary, i.e. `BuildCSRFromEdgeList` running
+    past `xadj` on edges whose source is not in the rank's range. GRAPE is the only algorithm with 1 rank per node,
+    so its hub rank receives ~3.7 GB in KaGen's one `MPI_Alltoallv` (all others: 48 ranks per node, at most ~0.4 GB;
+    p = 3 is balanced, ~1.6 GB). Locally (Open MPI, 2 ranks, 2.4 GB received) KaGen is fine. Not out of memory: on
+    SuperMUC that gives `std::bad_alloc` from the vectors, and the peak is ~12 GB of 96. Suspect: Intel MPI's
+    Alltoallv with > 2 GiB received; test `scripts/alltoallv-large` (sbatch, 12 nodes).
   - **Why rank 4, why 12 and not 3:** KaGen's RMAT does not scramble ids (`rmat<false>`), so the hubs are the ids with
     few 1-bits (0, then powers of two). Its round-robin remap puts id on rank `id mod p`, and 2^k mod 12 alternates
     4, 8. Expected edge endpoints per rank / average: p = 12: ranks 0, 4, 8 at 2.31, the others 0.73 / 0.23;
