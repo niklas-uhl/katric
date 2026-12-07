@@ -312,6 +312,14 @@ that (`bufastric`, `hashfastric2` identical).
     run at 12 nodes with `I_MPI_ADJUST_ALLTOALLV=1`). Avoided in the final batch by scrambled ids + balance-edges
     (every rank near the average, <= ~1.6 GB). Watch any 1-rank-per-node run (GRAPE) whose per-rank input exceeds
     ~2 GiB in KaGen's exchange.
+  - **It is the byte offset, not the volume (job 6502224, same directory):** `--sparse` sends 8 MiB per peer
+    (86 MB received in all) but places the blocks from ranks 10 and 11 at 2.05 and 2.25 GiB in the receive buffer.
+    Default and Plum's abort with the same PSM2 error, Isend/Irecv is correct, and the same layout with the last
+    block at 1.5 GiB is fine. So Intel MPI's collective Alltoallv path mishandles receive blocks that start past
+    2^31 bytes (a 32-bit byte displacement, by all appearances), with valid `int` arguments. `MPI_Alltoallv_c`
+    (MPI 4.0 large count; Intel MPI declares it) aborts the same way, sparse and dense: it takes the same path, so
+    moving KaGen to it would not help here. Workarounds: `I_MPI_ADJUST_ALLTOALLV=1`, or keep every rank's Alltoallv
+    receive buffer below 2 GiB (balance-edges). The sparse run is a small reproducer for a report to LRZ / Intel.
   - **Why rank 4, why 12 and not 3:** KaGen's RMAT does not scramble ids (`rmat<false>`), so the hubs are the ids with
     few 1-bits (0, then powers of two). Its round-robin remap puts id on rank `id mod p`, and 2^k mod 12 alternates
     4, 8. Expected edge endpoints per rank / average: p = 12: ranks 0, 4, 8 at 2.31, the others 0.73 / 0.23;
