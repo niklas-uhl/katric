@@ -302,6 +302,16 @@ that (`bufastric`, `hashfastric2` identical).
     p = 3 is balanced, ~1.6 GB). Locally (Open MPI, 2 ranks, 2.4 GB received) KaGen is fine. Not out of memory: on
     SuperMUC that gives `std::bad_alloc` from the vectors, and the peak is ~12 GB of 96. Suspect: Intel MPI's
     Alltoallv with > 2 GiB received; test `scripts/alltoallv-large` (sbatch, 12 nodes).
+  - **Confirmed without KaGen (`scripts/alltoallv-large`, job 6502199, log in
+    `eval/data/supermuc/alltoallv-large_26_12_07`):** the same exchange (hub ranks receive 3.16 GiB, ~290 MB per peer)
+    aborts with PSM2's `Unhandled error in TID Update: Bad address` under Intel MPI's default Alltoallv, with
+    `MPI_THREAD_MULTIPLE`, and with `I_MPI_ADJUST_ALLTOALLV=2` (Plum's); `I_MPI_ADJUST_ALLTOALLV=1` (Isend/Irecv)
+    delivers every element correctly. Half the volume (1.58 GiB) and 3 ranks (0.99 GiB) are fine. So: Intel MPI on
+    Omni-Path (PSM2) fails when a rank receives > ~2 GiB in one Alltoallv. In katric the exchange returned and KaGen
+    segfaulted on the edges afterwards (detected here, silent there: likely the same fault, not shown; check: one GRAPE
+    run at 12 nodes with `I_MPI_ADJUST_ALLTOALLV=1`). Avoided in the final batch by scrambled ids + balance-edges
+    (every rank near the average, <= ~1.6 GB). Watch any 1-rank-per-node run (GRAPE) whose per-rank input exceeds
+    ~2 GiB in KaGen's exchange.
   - **Why rank 4, why 12 and not 3:** KaGen's RMAT does not scramble ids (`rmat<false>`), so the hubs are the ids with
     few 1-bits (0, then powers of two). Its round-robin remap puts id on rank `id mod p`, and 2^k mod 12 alternates
     4, 8. Expected edge endpoints per rank / average: p = 12: ranks 0, 4, 8 at 2.31, the others 0.73 / 0.23;
