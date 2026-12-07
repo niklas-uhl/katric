@@ -1,6 +1,6 @@
 #!/bin/bash
-# MPI_Alltoallv with > 2 GiB received on the hub ranks, as KaGen's RMAT redistribution in GRAPE's crashed runs
-# (alltoallv_large.cpp). 12 nodes, 1 rank per node. Submit from this directory:
+# MPI_Alltoallv past 2 GiB, as KaGen's RMAT redistribution in GRAPE's crashed runs (alltoallv_large.cpp). 12 nodes,
+# 1 rank per node. Submit from this directory:
 #   sbatch supermuc.sh
 # Output: alltoallv-large-<jobid>.log here. Each run prints per-rank volumes and "OK" or "WRONG DATA".
 #SBATCH --nodes=12
@@ -21,18 +21,22 @@ module list 2>&1
 
 set -x
 mpicxx -O2 -std=c++17 -o alltoallv_large alltoallv_large.cpp || exit 1
+# MPI_Alltoallv_c (MPI 4.0 large count) may not be declared by this MPI: then the large-count runs are skipped
+mpicxx -O2 -std=c++17 -DALLTOALLV_LARGE_COUNT -o alltoallv_large_c alltoallv_large.cpp || echo "no MPI_Alltoallv_c"
 
 export I_MPI_JOB_TIMEOUT=300
-run() { mpiexec -n "$1" --perhost 1 ./alltoallv_large "${@:2}"; echo "exit code $?"; }
+run() { mpiexec -n 12 --perhost 1 "$@"; echo "exit code $?"; }
 
-# As the crashed runs: 2e8 elements per rank, hub ranks receive ~3.4 GiB
-run 12
-# GRAPE's runs requested MPI_THREAD_MULTIPLE
-run 12 --thread-multiple
-# Intel MPI's two Alltoallv algorithms (1: Isend/Irecv + Waitall, 2: Plum's)
-I_MPI_ADJUST_ALLTOALLV=1 run 12
-I_MPI_ADJUST_ALLTOALLV=2 run 12
-# Control: half the volume, hub ranks receive ~1.7 GiB (< 2 GiB)
-run 12 --elements 100000000
-# Control: 3 ranks (balanced, ~1 GiB each), where GRAPE ran
-run 3
+# Job 6502199 (the dense runs): the default and Plum's (I_MPI_ADJUST_ALLTOALLV=2) Alltoallv abort when a hub rank
+# receives 3.16 GiB, Isend/Irecv (=1) is correct. Here: is it the volume or a 32-bit byte displacement?
+# Sparse: 8 MiB per peer, the blocks from ranks 10 and 11 start past 2 GiB (2.05, 2.25 GiB)
+run ./alltoallv_large --sparse
+I_MPI_ADJUST_ALLTOALLV=1 run ./alltoallv_large --sparse
+I_MPI_ADJUST_ALLTOALLV=2 run ./alltoallv_large --sparse
+# Control: same, but all blocks below 2 GiB (last at 1.5 GiB)
+run ./alltoallv_large --sparse --sparse-span-gib 1.5
+# MPI_Alltoallv_c: sparse and the dense volumes of the crash
+if [ -x alltoallv_large_c ]; then
+  run ./alltoallv_large_c --sparse --large-count
+  run ./alltoallv_large_c --large-count
+fi
