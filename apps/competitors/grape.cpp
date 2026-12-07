@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <caliper/cali.h>
+#include <glog/logging.h>
 #include <kagen.h>
 #include <kamping/v2/comm.hpp>
 #include <mpi.h>
@@ -75,6 +76,8 @@ public:
           "--algorithm grape needs MPI_THREAD_MULTIPLE (katric requests it "
           "when --algorithm grape is given on the command line)");
     }
+    // As GRAPE's driver (run_app.cc): a fatal signal prints a stack trace
+    google::InstallFailureSignalHandler();
     comm_spec_.Init(MPI_COMM_WORLD);
     engine_spec_ = grape::MultiProcessSpec(comm_spec_, false);
     if (conf.grape_threads > 0) {

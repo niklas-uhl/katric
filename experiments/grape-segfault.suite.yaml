@@ -1,0 +1,32 @@
+# GRAPE's segfault on RMAT at 12 nodes (competitors-first-look-grape, doc/competitors.md "GRAPE: findings"): which
+# mechanism. Same input as there (RMAT N16/M20 per core, KaGen ids unscrambled: ranks / fragments 0, 4, 8 hold the
+# hubs, 2.31x the average edges at 4 and 12 ranks). The adapter now installs glog's failure signal handler (as
+# GRAPE's run_app), so a crash prints a stack trace to stderr. Three arms:
+#   - published (map partitioner, pre-zeroed pool): reproduces the crash, now with a stack trace
+#   - --grape-lazy-pool: the pool is not pre-zeroed; if this runs, memory / the pool is implicated
+#   - --grape-local-vertex-map: hash partitioner, no hub fragments; if this runs, the imbalance is the trigger
+# At 192 cores (4 nodes, same 2.31x skew, 3 instead of 11 other fragments) and 576 (12 nodes, the crash). One
+# iteration, published LCC (no --grape-global-count; the crash happened in both).
+# Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
+# Micro partition, one job per core count (6 runs of up to 5 min):
+#   just run-supermuc-experiment grape-segfault --cores 192 576
+name: grape-segfault
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: grape-threads
+ncores: node-size-pow2
+threads_per_rank: [48]
+time_limit: 300s
+graphs:
+  - generator: kagen
+    type: rmat
+    N: 16
+    M: 20
+    seed: 28475421
+    scale_weak: true
+config:
+  - algorithm: grape
+  - algorithm: grape
+    grape-lazy-pool: true
+  - algorithm: grape
+    grape-local-vertex-map: true

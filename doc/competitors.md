@@ -289,6 +289,33 @@ that (`bufastric`, `hashfastric2` identical).
   built in the job's tmp) vs. the adapter, com-amazon, 4 ranks × 1 thread, Release: "run algorithm" 0.040–0.043 s vs.
   `counting` 0.035–0.044 s, same count. Loading 0.116 s (with file reading) vs. `preprocessing` 0.072–0.075 s.
 
+- **Segfault on RMAT at 12 ranks (competitors-first-look, 2026-12-04; static analysis 2026-12-07, cause not pinned):**
+  RMAT N16/M20 per core, 12 ranks x 48 threads: SIGSEGV on rank 4 after ~68 s wall, both modes, no output. Input
+  takes ~46 s at this size per rank (flat from 3 to 12 ranks on rgg2d / RHG), so the crash is ~10-20 s into
+  `preprocessing` (GRAPE's loader or `Worker::Init`); at 3 ranks `preprocessing` took 53 s. Permuted rgg2d and GNM timed
+  out at 12 ranks (180 s; at 3 ranks `preprocessing` alone took 84 s), so they say nothing either way.
+  - **Why rank 4, why 12 and not 3:** KaGen's RMAT does not scramble ids (`rmat<false>`), so the hubs are the ids with
+    few 1-bits (0, then powers of two). Its round-robin remap puts id on rank `id mod p`, and 2^k mod 12 alternates
+    4, 8. Expected edge endpoints per rank / average: p = 12: ranks 0, 4, 8 at 2.31, the others 0.73 / 0.23;
+    p = 3: 1.00 each. Every power of two is skewed: p = 2, 4, 8, 16: max/avg 1.52, 2.31, 3.51, 5.34 (also KaTric's
+    "hub rank" at 48 ranks per node). GRAPE's map partitioner cuts the same equal-count id ranges, so fragments 0, 4, 8
+    are the hub fragments, whatever KaGen's distribution (balance-edges does not change this for GRAPE).
+  - **Measured locally** (Debug, 12 ranks, RMAT n = 2^19, the cluster run scaled down by 64): fragments 0/4/8 have
+    3.25M outgoing edges vs 1.08M / 0.35M on the others (3 ranks, same vertices per rank: 1.39M), and GRAPE's message
+    estimate (`EstimateMessageSize`, which sizes the pre-zeroed pool) is 60.7 MB vs 13.8 / 3.2 MB (3 ranks: 6.3 MB),
+    i.e. 9.6x the 3-rank fragment. Peak RSS without the pool: 1.2x the 3-rank one. Scaled to the cluster: pool ~19 GB
+    + ~14 GB rest on the hub ranks, well under a node, so plain OOM is not shown.
+  - **Ruled out:** a message larger than a 2 MiB send block (with degree order |N+(v)| <= sqrt(2m) ~ 35k entries);
+    32-bit counts (local 12 ranks, 67M edges, 2.1e9 triangles correct); the loader's MPI exchanges (chunked at
+    512 MiB, 64-bit lengths; KaGen's Alltoallv counts are in 8-byte units, ~200M per rank); fragment CSR (pointer
+    offsets); outer-vertex local ids (< 2^28 with 12 fragments); the SIMD intersection's index arithmetic (galloping
+    bounds stay inside `qs_b`, aligned loads on 16-byte aligned pool lists).
+  - **Open:** allocation failures are unchecked (`malloc` in `DefaultAllocator`), and on SuperMUC running out of
+    memory gives `std::bad_alloc` (xxtric), i.e. allocations fail rather than the OOM killer firing: an exhausted
+    node would show as this segfault. Latent bug in the SIMD `memory_pool::finish()` (aligning `cur_begin_` can pass
+    `cur_limit_` when a buffer is not a multiple of 16 bytes, only for lists > 10M entries; then `reserve()` sees a
+    negative `remaining` as `size_t` and writes past the buffer), not reachable here (largest hub ~1.2M).
+
 ### CombBLAS: dropped (2026-11-26)
 
 User decision after checking what a port would be (fork `46ebfc31` = upstream master + KaCCv2's fixes builds fine):

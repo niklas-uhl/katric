@@ -16,7 +16,15 @@ prerequisite for this batch.
 
 - Paper weak scaling: rgg2d, RHG (gamma 2.8), GNM (`paper-weak-scaling.instances.yaml`)
 - New: permuted rgg2d / RHG (no locality, as in `phases`) and R-MAT / Graph500 (every competitor paper uses it;
-  small size per core, N16 / M20 as in `baseline-rmat`, since RMAT does not weak-scale)
+  small size per core, N16 / M20 as in `baseline-rmat`, since RMAT does not weak-scale). R-MAT with KaGen's
+  `redistribution: balance-edges` for every algorithm, as KaCCv2 does (user, 2026-12-07): the default (balance-vertices)
+  leaves the hub rank with ~13x the average input time at 576 cores, and everyone waits for it. Cause: KaGen's RMAT
+  does not scramble ids and remaps id to rank `id mod p`, so the low-popcount hubs (0, powers of two) pile up on few
+  ranks for every power-of-two p (expected max/avg edges 2.3 at 4 or 12 ranks, 5.3 at 16, 12.7 at 576; doc/competitors.md,
+  GRAPE). Same round-robin vertex
+  remapping, only the rank boundaries move by edge count (whole vertices per rank), so the graph is unchanged.
+  Planned on top (user, 2026-12-07): scrambled ids, KaGen PR #112 (`scramble_ids=1`); pin pending (v1.3.0 + cherry-pick
+  or upstream main, which also changes RHG via bef6298)
 - Paper real-world (8): europe, usa, uk-2007-05, orkut, live-journal, twitter, webbase-2001, friendster. Verify the
   europe / usa paths against KaCCv2's instance files
 - Feasibility first, one small job: WDC hyperlink2012 (HavoqGT, TriPoll used it; on SuperMUC from KaCCv2, which ran
