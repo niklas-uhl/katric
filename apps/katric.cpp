@@ -34,7 +34,6 @@
 #include <caliper/cali.h>
 #include <fmt/chrono.h>
 #include <mpi.h>
-#include <string_view>
 #include <spdlog/cfg/env.h>
 #include <spdlog/spdlog.h>
 #include <adiak.hpp>
@@ -46,13 +45,14 @@
 #include <kassert/kassert.hpp>
 #include <magic_enum/magic_enum.hpp>
 #include <mpi/thread_level.hpp>
+#include <string_view>
 
 #include <tbb/global_control.h>
 #include <tbb/task_arena.h>
 
 #include "./algorithm.h"
-#include "./memory_environment.h"
 #include "./build_info.h"
+#include "./memory_environment.h"
 #include "./parse_config.h"
 #include "./verify.h"
 #include "katric/caliper.h"
@@ -135,7 +135,8 @@ auto main(int argc, char* argv[]) -> int {
     {
       CALI_CXX_MARK_SCOPE("input");
       try {
-        graph = katric::generate_input(conf.kagen_option_string, comm);
+        graph = katric::generate_input(conf.kagen_option_string, comm,
+                                       /*print_statistics=*/true);
       } catch (std::exception const& e) {
         SPDLOG_LOGGER_CRITICAL(
             spdlog::get("root"),
