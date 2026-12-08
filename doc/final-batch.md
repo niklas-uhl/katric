@@ -198,6 +198,15 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   pristine input is kept next to KaTric's graph for repeated iterations: ~8-16 B per edge). `--log-memory` (peak RSS
   max / avg / rank after the input and each phase) and suite `hyperlink-memory` (6144, 12288; `--max-cores 12288`,
   kaval's default cap is 8000)
+- The papers that ran WDC 2012 (HavoqGT HPEC'17, TriPoll SC'21) used LLNL Catalyst: 24 cores and 128 GB DRAM per node
+  (5.3 GB per core) plus 800 GB NVRAM (HavoqGT kept the input there). Their 6144 cores = 256 nodes, 32 TB DRAM; ours =
+  128 nodes, 12 TB. Same node count on SuperMUC = 12288 cores (~24.5 TB): the fair comparison
+- Static trace of `Graph::from_kagen`: keeps the input (8 E), builds adjncy (8 E), and collects (head, position) pairs of
+  the cut edges with `emplace_back`, no `reserve` (16 cE, up to 48 cE while reallocating), plus ghost ids: up to
+  ~64 B per edge, vs ~16 B for the graph it builds. Fix if needed: reserve (count the cut edges first), or sort 8-byte
+  positions by head. But locally (4 ranks, scrambled R-MAT, 15.9 M edges per rank) KaGen's own peak was 66 B per edge
+  (generator + redistribution, not the ParHIP reader), and from_kagen added only 130 MiB on top; `hyperlink-memory`
+  at 6144 tells which (no "after input and ingest" line: KaGen; no "after input_graph" line: from_kagen)
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |
