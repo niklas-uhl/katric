@@ -1,0 +1,20 @@
+# KaTric's primary load balancing on twitter (doc/final-batch.md, second look 2026-12-08): with the default IDPD, one of
+# 144 ranks got 7.3 M vertices and 115.6 M of the 1.2 B oriented out-edges (peak RSS 7.5 GB vs 1.1 GB mean) and the run
+# took 119 s (Tom2D 27 s). IDPD prices only a vertex's in-edges, so low-degree vertices pointing at hubs look free.
+# Compare none / N / IDPD: time, phases, peak_rss_kib and out_edges max over ranks. DiTriC, current defaults otherwise
+# (as the second look). One iteration.
+# Build: none needed (the second look's binary). One job, 3 runs of up to 5 min:
+#   just run-supermuc-experiment lb-twitter --cores 144
+name: lb-twitter
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: twitter
+config:
+  - algorithm: katric
+    contraction: false
+    primary-cost-function: [none, N, IDPD]
+    iterations: 1

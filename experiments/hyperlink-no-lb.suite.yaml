@@ -1,0 +1,19 @@
+# hyperlink2012 without KaTric's primary load balancing (doc/final-batch.md, 2026-12-08): hyperlink-feasibility was
+# killed (out of memory) at 6144 cores ~20 s in, after KaGen had loaded the graph (largest rank 111 M edges, 3x the
+# mean). Suspect: the IDPD redistribution piling edges onto one rank, as on twitter (lb-twitter). Same as
+# hyperlink-feasibility, DiTriC only, with --primary-cost-function none.
+# Build: none needed. One job, 1 run of up to 20 min:
+#   just run-supermuc-experiment hyperlink-no-lb --cores 6144
+name: hyperlink-no-lb
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: web-large
+config:
+  - contraction: false
+    communication-policy: grid
+    primary-cost-function: none
+    iterations: 1

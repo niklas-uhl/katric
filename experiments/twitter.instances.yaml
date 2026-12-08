@@ -1,0 +1,11 @@
+# twitter-2010 alone (lb-twitter); the same entry as in real-world-core.
+name: twitter
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: file
+    graph_name: twitter
+    filename: misc/twitter-2010.parhip
+    input_format: parhip
+    distribution: balance-edges
+    time_limit: 300s
