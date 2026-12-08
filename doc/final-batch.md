@@ -207,6 +207,16 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   positions by head. But locally (4 ranks, scrambled R-MAT, 15.9 M edges per rank) KaGen's own peak was 66 B per edge
   (generator + redistribution, not the ParHIP reader), and from_kagen added only 130 MiB on top; `hyperlink-memory`
   at 6144 tells which (no "after input and ingest" line: KaGen; no "after input_graph" line: from_kagen)
+- Measured locally instead (user: no further large run; 4 ranks, 64-bit ParHIP file of scrambled R-MAT N=21 M=25 via
+  the KaGen app, 15.9 M directed edges per rank, `--log-memory`, assertions off as on the cluster): KaGen's ParHIP
+  reader peaks at 144 MiB (lean); from_kagen was the peak at 708 MiB (~44 B per edge). New from_kagen (only the 8-byte
+  heads of the cut edges, reserved once, sorted and unique into the ghost ids; each cut edge's handle by binary
+  search): 366 MiB, whole run 457 MiB (~26.5 B per edge), counts unchanged, 89 ctests pass; costs 1.7 s instead of
+  0.9 s for from_kagen here (+5 % of the run). Old + exact reserve only: 463 / 611 MiB, 0.9 s. hyperlink2012 at 6144
+  then needs ~1 GB per rank plus MPI and the hub's rank (~3 GB): should fit
+- Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
+  TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
+  before 18:11 were inflated by it (TriC / xxtric findings unaffected)
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |
