@@ -175,6 +175,10 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   (300 s), IDPD 119 s (wedge checks 1.32, but out-edges 13.8, vertices 25x, peak RSS 7.2 GB vs 1.0 avg, 38.5 s in
   primary_load_balancing on that rank, global phase 72 s). IDPD balances the work and halves the time; the pile-up
   costs the rest
+- lb-twitter-edge-weight (144, DiTriC, IDPD): b = 0.25 79.7 s (out-edges max/avg 4.9, vertices 8.1, wedge checks 1.60,
+  peak RSS 2.3 GB, primary_load_balancing max 14.5 s, global phase 60 s), b = 0.5 90.9 s (out-edges 2.8, wedge checks
+  2.14), b = 0 119 s. With b = 0.25 the global phase is mostly work every rank has: per rank on average 23 s handling,
+  17.6 s sending (221 M words), max/avg ~1.5; no longer the pile-up
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |
