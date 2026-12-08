@@ -44,7 +44,9 @@ prerequisite for this batch.
     they are original PTV vertices without edges, not padding
   - europe-osm = DIMACS10 `europe.osm` (public, also in SuiteSparse): n 50,912,018, m 54,054,660, 61,710 triangles.
     82 % of its vertices have degree 2 (road geometry), so 11x fewer triangles than PTV despite 2.4x the edges
-- Feasibility first, one small job: WDC hyperlink2012 (HavoqGT, TriPoll used it; on SuperMUC from KaCCv2, which ran
+- Graph500 R-MAT at a fixed size, scale 26 and 28, edge factor 16, scrambled, edge-balanced, for every algorithm
+  (`graph500.instances.yaml`; user, 2026-12-08): the competitor papers' comparison points
+- Feasibility first, suite `hyperlink-feasibility` (KaTric only, 6144 / 12288 cores; user, 2026-12-08): WDC hyperlink2012 (HavoqGT, TriPoll used it; on SuperMUC from KaCCv2, which ran
   it unreliably). Optional: hyperlink2014, clueweb12, rgg3d, kmer graphs
 
 ### Competitor papers' inputs (checked 2026-12-08, from the papers' text)
@@ -74,7 +76,8 @@ prerequisite for this batch.
 
 ## Competitors
 
-- Same instance sets as KaTric, including R-MAT and the permuted inputs, with short time limits on those two
+- Same instance sets as KaTric, including R-MAT (weak and fixed scale), the permuted inputs and all 8 real-world
+  graphs (user, 2026-12-08), with short time limits on R-MAT, the permuted inputs and the real-world graphs
 - Square-p suites for Tom2D, GRAPE with 1 rank per node plus threads. HavoqGT runs at 48 ranks per node like everything
   else (IPDPS'23 used 32; user, 2026-12-03)
 

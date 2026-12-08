@@ -1,0 +1,25 @@
+# Graph500 R-MAT at a FIXED total size (strong scaling), as in the competitor papers: Tom2D g500 scale 26-29,
+# GRAPE graph500-26..30, HavoqGT scale 28+, LCC scale 30 (doc/final-batch.md, "Competitor papers' inputs").
+# Scale s = 2^s vertices, edge factor 16 = 2^(s+4) generated undirected edges (KaGen's M counts generated edges, as
+# Graph500 does; duplicates and self-loops are dropped afterwards). Graph500 scrambling (`scramble_ids`, KaGen v1.3.1)
+# and edge-balanced redistribution, as the weak R-MAT series of the final batch.
+# Memory: scale 28 holds ~2^33 directed adjacency entries (~69 GB) before any algorithm state, so it needs >= ~8
+# nodes; scale 26 is 4x smaller. Pick the core range at job creation (--min-cores/--max-cores).
+name: graph500
+graphs:
+  - generator: kagen
+    type: rmat
+    N: 26
+    M: 30
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421
+    time_limit: 10
+  - generator: kagen
+    type: rmat
+    N: 28
+    M: 32
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421
+    time_limit: 15

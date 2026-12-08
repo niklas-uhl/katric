@@ -1,0 +1,13 @@
+# The largest web crawl two competitor papers used (HavoqGT HPEC'17 and TriPoll SC'21 ran WDC 2012): 3.56e9 vertices,
+# ~225e9 directed edges (~1.8 TB adjacency). Path as in KaCCv2's real-world-web.instances.yaml. KaCCv2 never finished
+# a run on it (killed at 768 and 1536 cores, out of memory). Only in the final batch once hyperlink-feasibility runs.
+name: web-large
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: file
+    graph_name: hyperlink2012
+    filename: hyperlink/hyperlink2012.sym.parhip
+    input_format: parhip
+    distribution: balance-edges
+    time_limit: 20
