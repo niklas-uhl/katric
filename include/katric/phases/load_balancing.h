@@ -131,6 +131,35 @@ inline auto redistribute(kagen::Graph&& G, std::span<std::size_t const> cost, ka
     return balanced;
 }
 
+/// `--primary-edge-weight` β: the split cost (1 - β) cost[i]/C + β deg(i)/M of each vertex of `G` (C, M: the global
+/// sums of `cost` and of the degrees), scaled to integers summing to about 2^60. redistribute() by it gives each rank
+/// at most about 1/p of both terms together, so at most avg/β edges and avg/(1 - β) cost (up to one vertex). If C or M
+/// is 0, only the other term counts. Collective (one allreduce).
+inline auto mix_in_degrees(std::span<std::size_t const> cost, kagen::Graph const& G, double edge_weight,
+                           kamping::v2::comm_view comm) -> std::vector<std::size_t> {
+    std::size_t const n = G.vertex_range.second - G.vertex_range.first;
+    KASSERT(cost.size() == n);
+    std::array<std::uint64_t, 2> totals{std::reduce(cost.begin(), cost.end(), std::uint64_t{0}), G.adjncy.size()};
+    MPI_Allreduce(MPI_IN_PLACE, totals.data(), 2, MPI_UINT64_T, MPI_SUM, kamping::v2::handle(comm));
+    double const scale       = 0x1p60;
+    double       cost_weight = 1.0 - edge_weight;
+    if (totals[0] == 0) {
+        cost_weight = 0.0;
+        edge_weight = 1.0;
+    } else if (totals[1] == 0) {
+        cost_weight = 1.0;
+        edge_weight = 0.0;
+    }
+    double const per_cost = totals[0] == 0 ? 0.0 : scale * cost_weight / static_cast<double>(totals[0]);
+    double const per_edge = totals[1] == 0 ? 0.0 : scale * edge_weight / static_cast<double>(totals[1]);
+    std::vector<std::size_t> mixed(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        double const degree = static_cast<double>(G.xadj[i + 1] - G.xadj[i]);
+        mixed[i]            = static_cast<std::size_t>(per_cost * static_cast<double>(cost[i]) + per_edge * degree);
+    }
+    return mixed;
+}
+
 /// The orientation by (degree, global id) of the undirected graph `G`, decided
 /// once for the cost functions: whether each edge (in adjacency order) is an
 /// out-edge, and each local vertex's out-degree. Needs the ghosts' degrees.
@@ -305,7 +334,8 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
 }
 
 /// Repartitions `G` into contiguous vertex ranges of equal cost
-/// (`--primary-cost-function`; with `none`, returns `G`), if the cost's max/avg
+/// (`--primary-cost-function`; with `none`, returns `G`; mixed with the degrees
+/// by `--primary-edge-weight`, mix_in_degrees()), if the cost's max/avg
 /// over the ranks exceeds `--rebalance-threshold` (costs_if_imbalanced());
 /// otherwise returns `G`, with the degrees and the ghost push pattern the cost
 /// function computed, so that preprocessing does not exchange the degrees
@@ -321,8 +351,15 @@ inline auto primary_load_balancing(graph::Graph&& G, Config const& conf)
   if (!cost) {
     return std::move(G);
   }
-  return graph::Graph::from_kagen(
-      redistribute(graph::to_kagen_graph(std::move(G)), *cost, comm), comm);
+  auto input = graph::to_kagen_graph(std::move(G));
+  if (conf.primary_edge_weight > 0.0) {
+    auto const mixed =
+        mix_in_degrees(*cost, input, conf.primary_edge_weight, comm);
+    return graph::Graph::from_kagen(redistribute(std::move(input), mixed, comm),
+                                    comm);
+  }
+  return graph::Graph::from_kagen(redistribute(std::move(input), *cost, comm),
+                                  comm);
 }
 
 }  // namespace katric

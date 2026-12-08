@@ -37,7 +37,7 @@ if(TARGET katric)
   # on 1 rank (square-p competitors) KaGen's rgg2d is a different graph; this is its reference count
   set(expected_rgg2d_1 416390)
   set(example_configs "cetric" "ditric" "ditric-grid" "ditric-dense-exchange" "cetric-grid-exchange"
-      "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid")
+      "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -51,6 +51,9 @@ if(TARGET katric)
   # small buffers: some messages are larger than a buffer
   set(args_cetric-briefkasten-grid --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --message-queue briefkasten
                                    --communication-policy grid --buffer-size 256)
+  # always redistribute, split by cost and degrees
+  set(args_ditric-edge-weight --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
+                              --rebalance-threshold 0 --primary-edge-weight 0.25)
   # competitors (doc/competitors.md), each only if compiled in. Their tests get a timeout of their own, so that a
   # competitor that hangs (TriC's buffered variants did on tiny inputs) fails fast instead of after ctest's 1500 s.
   # The slowest so far takes ~75 s in a Debug build (com-amazon, tric hash2 with sparse ranges, 2 ranks, ctest -j4).

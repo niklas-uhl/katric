@@ -75,6 +75,13 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "input graph is kept, with its exchanged degrees and "
                  "orientation")
       ->capture_default_str();
+  app.add_option("--primary-edge-weight", conf.primary_edge_weight,
+                 "When the primary load balancing redistributes, split by "
+                 "(1 - b) cost/total cost + b degree/total degree: at most "
+                 "about avg/b edges and avg/(1 - b) cost per rank (0 = the "
+                 "cost alone); the rebalance decision stays on the cost")
+      ->check(CLI::Range(0.0, 0.99))
+      ->capture_default_str();
   add_enum_option(app, "--rebalance-precheck", conf.rebalance_precheck)
       ->description(
           "degree-bound: first the cost with each ghost's out-degree bounded "

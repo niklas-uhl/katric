@@ -127,6 +127,11 @@ struct Config {
   /// ranks exceeds this times the achievable, max(avg, the largest vertex cost)
   /// (`--rebalance-threshold`; 1 = whenever it can be improved at all)
   double rebalance_threshold = 1.5;
+  /// The primary load balancing splits by (1 - β) c(v)/C + β deg(v)/M instead
+  /// of the cost c(v) alone (C, M: the global sums of the cost and of the
+  /// degrees), `--primary-edge-weight`: each rank then gets at most about
+  /// avg / β edges and avg / (1 - β) cost. 0 = the cost alone
+  double primary_edge_weight = 0.0;
   RebalancePrecheck rebalance_precheck = RebalancePrecheck::degree_bound;
   /// CETRIC instead of DiTriC: the ghosts' out-edges in the local phase, only
   /// the cut edges in the global phase

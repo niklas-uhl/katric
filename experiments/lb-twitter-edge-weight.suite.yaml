@@ -1,0 +1,19 @@
+# --primary-edge-weight on twitter (doc/final-batch.md, 2026-12-08): IDPD alone put 13.8x the average out-edges on one
+# of 144 ranks (lb-twitter). Split by (1 - b) IDPD/C + b degree/M instead: at most avg/b edges and avg/(1 - b) cost per
+# rank. DiTriC, current defaults otherwise (as lb-twitter and the second look). One iteration.
+# Build: needs the binary with --primary-edge-weight. One job, 2 runs of up to 5 min:
+#   just run-supermuc-experiment lb-twitter-edge-weight --cores 144
+name: lb-twitter-edge-weight
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: twitter
+config:
+  - algorithm: katric
+    contraction: false
+    primary-cost-function: IDPD
+    primary-edge-weight: [0.25, 0.5]
+    iterations: 1

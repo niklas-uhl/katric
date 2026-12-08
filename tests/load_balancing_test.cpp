@@ -18,6 +18,7 @@
 // CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
@@ -187,6 +188,39 @@ TEST_P(LoadBalancing, KeptOrientationMatchesKey) {
             }
         }
     }
+}
+
+// --primary-edge-weight: mix_in_degrees() gives each vertex (1 - b) cost/C + b degree/M, scaled to 2^60; with b = 0.5
+// and the cost of vertex v being v % 7 (some zero), compared with the same formula on the full graph. Then the whole
+// load balancing with it: every vertex and edge arrives once.
+TEST_P(LoadBalancing, EdgeWeight) {
+    auto const cost_of = [](VertexId v) -> std::size_t { return v % 7; };
+    std::vector<std::size_t> cost;
+    for (auto v = G.vertex_range.first; v < G.vertex_range.second; ++v) {
+        cost.push_back(cost_of(v));
+    }
+    double const  b     = 0.5;
+    auto const    mixed = katric::mix_in_degrees(cost, G, b, MPI_COMM_WORLD);
+    std::uint64_t C = 0, M = 0;
+    for (VertexId v = 0; v < G_full.size(); ++v) {
+        C += cost_of(v);
+        M += G_full[v].size();
+    }
+    for (auto v = G.vertex_range.first; v < G.vertex_range.second; ++v) {
+        double const expected = 0x1p60 * (1.0 - b) / static_cast<double>(C) * static_cast<double>(cost_of(v))
+                                + 0x1p60 * b / static_cast<double>(M) * static_cast<double>(G_full[v].size());
+        EXPECT_EQ(mixed[v - G.vertex_range.first], static_cast<std::size_t>(expected)) << "vertex " << v;
+    }
+
+    katric::Config conf;
+    conf.primary_cost_function = katric::CostFunction::IDPD;
+    conf.rebalance_threshold   = 0.0;
+    conf.primary_edge_weight   = b;
+    auto moved = katric::primary_load_balancing(katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD), conf);
+    std::array<std::uint64_t, 2> local{moved.num_local_vertices(), moved.num_local_edges()}, global{};
+    MPI_Allreduce(local.data(), global.data(), 2, MPI_UINT64_T, MPI_SUM, MPI_COMM_WORLD);
+    EXPECT_EQ(global[0], G_full.size());
+    EXPECT_EQ(global[1], M);
 }
 
 const char* graphs[] = {"examples/metis-sample.metis", "examples/triangle.metis", "examples/com-amazon.metis"};

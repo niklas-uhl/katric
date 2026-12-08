@@ -166,6 +166,11 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   23.2 -> 9.7 s) and does not trigger on scrambled R-MAT. Hypothesis: IDPD gives vertices without in-edges cost 0
   (after degree orientation: the low-degree followers), and the prefix split by cost puts a long contiguous run of them
   on one rank. Suites `lb-twitter` (none / N / IDPD) and `hyperlink-no-lb` (6144, none) queued
+- `--primary-edge-weight b` (2026-12-08, default 0 = unchanged): when the primary load balancing redistributes, it
+  splits by (1 - b) cost/C + b degree/M, so each rank gets at most about avg/b edges and avg/(1 - b) cost; the
+  rebalance decision stays on the cost. Local (8 ranks, unscrambled R-MAT N=20, M=24, IDPD): b = 0 identical to before;
+  b = 0, 0.25, 0.5: out-edges max/avg 2.20 / 2.00 / 1.80, wedge checks max/avg 1.06 / 1.11 / 1.20, 22.0 / 22.1 / 23.0 s,
+  same count. Suite `lb-twitter-edge-weight` (b = 0.25, 0.5 on twitter, 144 cores)
 - hyperlink-feasibility: 6144 cores killed (out of memory) ~20 s in, both configurations, after KaGen's input (3.56 B
   vertices, 224 B directed edges, largest rank 111 M edges = 3.0x avg, the hub); suspect the same redistribution
 
