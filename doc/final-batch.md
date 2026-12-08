@@ -143,6 +143,18 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   reports NLNR scaling better. Both `none` and `nlnr` run (user, 2026-12-08). First look: none faster up to 576,
   nlnr improving with p (GNM 39 -> 17 s vs none 7.5 -> 9.6 s); R-MAT at 576 out of memory with both
 - GRAPE: `--grape-global-count` no difference (live-journal 24.4 vs 24.8 s) -> published setting only
+- Second look, RHG (2^16 vertices / 2^20 edges per core), s: KaTric 0.38 / 0.38 (144 / 576), Tom2D 2.9 / -, TriPoll
+  none 6.0 / -, nlnr 28.9 / -, HavoqGT 29.4 / 18.8, LCC (trimmed) 46.1 / 22.0; TriC plain out of memory
+  (`bad_alloc`, O(wedges) send buffer); TriC buffered, hash2 (8000 and 2^21) and xxtric, all with sparse ranges:
+  timeout (180 s) at both. Counts all equal KaTric's
+- Their RHG timeouts are slow, not a hang (local, 8 ranks, Release, `--iterations 1`, same RHG per rank, all counts
+  correct): KaTric 2.0 s, xxtric 3.1 s, TriC hash2 41.5 s, buffered 48.0 s. Caliper: TriC hash2 32.2 s in
+  `preprocessing` (the constructor's local counting), 8.0 s in `counting`; xxtric 2.9 s / 0.2 s. Cause, as published:
+  the local counting checks every pair of neighbours of every local vertex (sum of deg^2, no degree ordering) and
+  each check scans a neighbourhood linearly; xxtric does the same loop but breaks/skips with the id ranges and uses
+  binary search. The hub's wedges grow superlinearly with n in weak scaling (RHG max degree ~ n^(1/(gamma-1))), and its
+  rank sets the time (xxtric local counting min/avg/max 0.9 / 1.3 / 2.9 s on 8 ranks). Nothing to fix: it is their
+  algorithm
 
 ## Before building
 
