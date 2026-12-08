@@ -6,8 +6,8 @@ root: ${WORK_pn72pu}/graphs
 graphs:
   - generator: kagen
     type: file
-    graph_name: europe
-    filename: road/europe.parhip  # TODO: path not verified
+    graph_name: europe-osm  # DIMACS10 OSM Europe (public), not the paper's PTV Europe
+    filename: street_networks_dimacs10/europe.osm.parhip
     input_format: parhip
     distribution: balance-edges
     time_limit: 5

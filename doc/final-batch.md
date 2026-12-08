@@ -26,10 +26,51 @@ prerequisite for this batch.
   On top: scrambled ids (`scramble_ids=1`, Graph500 scrambling, KaGen #112). KaGen pinned to v1.3.1 (2026-12-08),
   which also fixes RHG's possibly missing reverse edges between local chunks (bef6298), so RHG graphs may differ from
   v1.3.0's
-- Paper real-world (8): europe, usa, uk-2007-05, orkut, live-journal, twitter, webbase-2001, friendster. Verify the
-  europe / usa paths against KaCCv2's instance files
+- Paper real-world (8): europe, usa, uk-2007-05, orkut, live-journal, twitter, webbase-2001, friendster. europe is
+  replaced by europe-osm (user, 2026-12-08): public, unlike PTV Europe. On SuperMUC:
+  `street_networks_dimacs10/europe.osm.parhip`, `clustering_dimacs10/road_usa.parhip`
+- Road graphs, converted to ParHIP with KaGen v1.3.1 `pangraph`; `chkgraph` OK (no self-loops, no duplicates, all
+  reverse edges present) (2026-12-08):
+  - usa = DIMACS10 `road_usa` (the 9th DIMACS challenge USA graph): n 23,947,347, m 28,854,312, 438,804 triangles,
+    identical to the paper
+  - europe (paper) = PTV Europe, 9th DIMACS challenge, from the paper's `first_out`/`head` files: n 18,029,721,
+    m 22,217,686, 697,519 triangles, identical to the paper. 14,299 components (14,271 isolated vertices). Not
+    public, as far as we know
+  - `cschulz/europe.gr.metis`: one component, n 18,010,173, m 22,211,721, 697,342 triangles. A separate extraction
+    of the same network: same vertex order for 99.97 %, the small components dropped, and local differences inside
+    the largest component (833 vertices only in the paper's, ~400 only here, ~800 edges each way, ~5,900 renumbered
+    to the end). Cause not pinned (possibly from the directed DIMACS `.gr`). Not used
+  - The paper graph's 14,271 isolated vertices are 14 contiguous id blocks (684 after the last vertex with edges), so
+    they are original PTV vertices without edges, not padding
+  - europe-osm = DIMACS10 `europe.osm` (public, also in SuiteSparse): n 50,912,018, m 54,054,660, 61,710 triangles.
+    82 % of its vertices have degree 2 (road geometry), so 11x fewer triangles than PTV despite 2.4x the edges
 - Feasibility first, one small job: WDC hyperlink2012 (HavoqGT, TriPoll used it; on SuperMUC from KaCCv2, which ran
   it unreliably). Optional: hyperlink2014, clueweb12, rgg3d, kmer graphs
+
+### Competitor papers' inputs (checked 2026-12-08, from the papers' text)
+
+| Paper | Real-world | Synthetic | Largest run |
+|---|---|---|---|
+| TriC (HPEC'20) | not verifiable (no open full text) | | 8192 procs |
+| xxtric (arXiv 2610.29988) | orkut, arabic-2005, webbase-2001, friendster, uk-2007-05, clueweb09, twitter7, sk-2005, it-2004, GAP-kron, AGATHA-2015 | GraphChallenge Kronecker scale 18-25 | 1024 GPUs |
+| HavoqGT (HPEC'17) | twitter (Kwak), WDC 2012 | Graph500 RMAT scale 28-34, weak | 6144 cores |
+| HavoqGT (HPEC'19) | none | Kronecker product of two RMATs, up to scale 36 | 1.5M cores |
+| TriPoll (SC'21) | live-journal (soc-LJ1), friendster, twitter, uk-2007-05, web-cc12-hostgraph, WDC 2012, Reddit | R-MAT scale 24 per node (to scale 32) | 6144 ranks |
+| Tom2D (ICPP'19) | twitter, friendster (GraphChallenge copy) | g500 scale 26-29, edge factor 16 | 169 ranks |
+| LCC (IPDPS'22) | orkut, com-lj, soc-LJ1, skitter, uk-2005, wiki-en | R-MAT scale 21/23/30, edge factor 16 | 512 nodes x 12 |
+| GRAPE (Graphalytics, LCC only) | com-friendster, twitter_mpi, LDBC datagen | graph500-26..30 | 8 nodes |
+
+- Graphs that at least two competitor papers use, and our status:
+  - twitter (4 papers): ours is LAW twitter-2010. It is the Kwak crawl, with the same n/m as Tom2D's table
+    (41,652,230 / 1,202,513,046)
+  - friendster (4 papers): have it
+  - uk-2007-05 (2 papers): have it
+  - orkut, live-journal (2 papers): have them. Ours is com-lj; soc-LiveJournal1 is the directed variant
+  - WDC 2012, i.e. hyperlink2012 (2 papers): on SuperMUC, so it is a candidate rather than a gap
+- Graph500 R-MAT / Kronecker: every paper uses it, at a FIXED scale (26-30 total) with edge factor 16. Our N16/M20
+  per-core weak series matches edge factor 16, but there is no fixed-scale point comparable with published numbers
+- Used by one paper only, not planned: Reddit (metadata), web-cc12-hostgraph, uk-2005, sk-2005, it-2004, arabic-2005,
+  clueweb09, AGATHA, small SNAP graphs
 
 ## Competitors
 

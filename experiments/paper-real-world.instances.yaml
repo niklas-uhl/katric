@@ -13,7 +13,7 @@ graphs:
   - generator: kagen
     type: file
     graph_name: usa
-    filename: road/usa.parhip  # TODO: path not verified
+    filename: clustering_dimacs10/road_usa.parhip
     input_format: parhip
     distribution: balance-edges
     time_limit: 5
