@@ -113,11 +113,24 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
 (competitors-first-look_26_12_04), second look (`competitors-second-look`, pending).
 
 - TriC: the README recommends the default build (= `plain`, `cfastric.hpp`) or the aggregate-buffered versions, and
-  AGGR_BUFR_INRECV to avoid double counting. The LCC paper (Strausz et al.) ran plain where it fit and "TriC Buffered"
-  (`buffered`, AGGR_BUFR) for scale-free graphs, buffer the largest up to 16 MiB, always `-b` (edge-balanced); xxtric's
-  paper compares against TriC with the same buffer sizes. The buffer is in 8-byte entries per neighbouring rank (TriC
-  default 8000 = 64 KB). TriC's HPEC'20/'22 papers have no open full text. First look: plain out of memory / timeout
-  on RHG and aborted on (unscrambled) R-MAT; inrecv timed out on everything but rgg2d -> dropped
+  AGGR_BUFR_INRECV to avoid double counting. HPEC'20 (Ghosh & Halappanavar, ~/Documents/References/Ghosh2020): the
+  plain all-to-all version, real-world graphs from SuiteSparse (com-orkut, com-friendster, uk-2005, arabic-2005, ...)
+  on 256-8192 processes, edge-balanced vertex distribution. HPEC'22 (Ghosh, Ghosh2022a): "updated" buffered approach
+  (fixed buffer per neighbouring process, Iprobe, associative container of remote edges, Testsome, Ibarrier), buffer
+  "2^21 (2MiB)", adjusted to the maximum over ranks of min(2 ghosts, size) -- that adjustment is in `hash2`
+  (AGGR_HASH2, `hashfastric2.hpp`) and `inrecv` only, so `hash2` is the closest match; `buffered` (AGGR_BUFR) is the
+  same protocol without it. Its Bloom filter option estimates (not exact): out. The LCC paper ran plain where it fit
+  and "TriC Buffered" for scale-free graphs (largest buffer up to 16 MiB, `-b`); xxtric's paper compares with TriC
+  at the same buffer sizes. Buffer unit: 8-byte entries per neighbouring rank (TriC default 8000 = 64 KB). First look:
+  plain out of memory / timeout on RHG and aborted on (unscrambled) R-MAT; inrecv timed out on everything but rgg2d
+  -> dropped
+- O(n) memory per rank (user, 2026-12-08: use the non-O(n) variants where feasible):
+  - TriC buffered / hash2: every vertex's neighbour id range on every rank (16 n bytes; p MiB per rank at 2^16
+    vertices per core, ~3 GB at 3072) -> `--tric-sparse-ranges` (same pruning, messages, count). TriC plain: all
+    remote wedges at once (O(wedges), by design, no switch)
+  - xxtric: the same `erange_` allreduce over 2 n entries, no switch yet (port of TriC's `vertex_ranges.hpp` possible)
+  - LCC: `--lcc-trim-memory`; GRAPE: `--grape-local-vertex-map` (GRAPE's own local loader, vertices hashed to ranks)
+  - HavoqGT, TriPoll, Tom2D: no O(n) state per rank (Tom2D O(n / sqrt p) by design)
 - HavoqGT R-MAT timeout (first look, 144 and 576): "Number of Delegates: 0" with the threshold 2^20, which is
   HavoqGT's own default (ingest_edge_list, generate_rmat). Not the cause: Pearce HPEC'17 counts on the degree-ordered
   graph without delegates ("a simple 1D partitioning of the DOD graph is now feasible"), and its max out-degree is

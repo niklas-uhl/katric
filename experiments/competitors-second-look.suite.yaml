@@ -1,13 +1,15 @@
 # Second competitor look (doc/final-batch.md, 2026-12-08): settles the competitor configurations for the final batch.
 # Inputs in competitors-second-look.instances.yaml (scrambled edge-balanced R-MAT, RHG, twitter, uk-2007-05).
 # One iteration. 144 = 12^2 and 576 = 24^2 cores: full nodes and square, so Tom2D runs here too. Arms:
-#   TriC: plain (the README's default build) and buffered (AGGR_BUFR, "TriC Buffered" as the LCC and xxtric papers ran
-#         it) with TriC's default buffer (8000 entries = 64 KB per neighbouring rank) and a larger one (65536 = 512 KB
-#         per neighbour, <= 288 MB per rank at 576; the LCC paper took the largest up to 16 MiB)
+#   TriC: plain (the README's default build); buffered (AGGR_BUFR, the "TriC Buffered" of the LCC and xxtric papers)
+#         and hash2 (AGGR_HASH2: the HPEC'22 paper's buffered approach, incl. its buffer adjustment
+#         min(2 ghosts, size), max over ranks), both with --tric-sparse-ranges (O(local + ghosts) instead of O(n) id
+#         ranges per rank; same pruning, messages and count). Buffer in 8-byte entries per neighbouring rank: TriC's
+#         default 8000, and the HPEC'22 paper's 2^21 for hash2
 #   xxtric: buffer capped at 8000 (its published default, no cap, ran out of memory in the first look)
 #   HavoqGT: defaults (delegate threshold 2^20 = HavoqGT's own default; after degree ordering the out-degrees are small,
 #         HPEC'17)
-#   LCC: published, and with --lcc-trim-memory (leaves out O(N) arrays it never reads; same algorithm)
+#   LCC: --lcc-trim-memory (leaves out O(N) arrays it never reads; same count); published LCC is the ablation
 #   TriPoll: push-pull, routing none (the paper's setup) and nlnr (YGM's recommendation at scale)
 #   Tom2D: defaults
 # GRAPE (1 rank per node + threads) is in competitors-second-look-grape. Counts: against KaTric's in the same suite
@@ -31,12 +33,17 @@ config:
     tric-variant: plain
   - algorithm: tric
     tric-variant: buffered
-    tric-buffer-size: [8000, 65536]
+    tric-buffer-size: 8000
+    tric-sparse-ranges: true
+  - algorithm: tric
+    tric-variant: hash2
+    tric-buffer-size: [8000, 2097152]
+    tric-sparse-ranges: true
   - algorithm: xxtric
     xxtric-buffer-size: 8000
   - algorithm: havoqgt
   - algorithm: lcc
-    lcc-trim-memory: [false, true]
+    lcc-trim-memory: true
   - algorithm: tripoll
     tripoll-variant: push-pull
     tripoll-routing: [none, nlnr]

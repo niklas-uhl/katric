@@ -1,5 +1,6 @@
-# GRAPE in competitors-second-look: 1 rank per node with 48 threads, published settings (--grape-global-count made no
-# difference in the first look: 24.4 vs 24.8 s on live-journal). The scrambled, edge-balanced R-MAT also checks the
+# GRAPE in competitors-second-look: 1 rank per node with 48 threads. Published loading (global vertex map, O(n) per
+# rank) and --grape-local-vertex-map (GRAPE's local loader, O(local), vertices hashed to ranks). --grape-global-count
+# made no difference in the first look (24.4 vs 24.8 s on live-journal), so it stays at the published setting. The scrambled, edge-balanced R-MAT also checks the
 # first look's segfault (Intel MPI Alltoallv with receive blocks past 2 GiB in KaGen's input, doc/competitors.md).
 # KaGen's generated graphs depend on the number of ranks, so a KaTric control runs at GRAPE's rank count (3 / 12).
 # Generated together with the MPI suite (command in competitors-second-look.suite.yaml)
@@ -15,3 +16,4 @@ graphs:
 config:
   - algorithm: katric
   - algorithm: grape
+    grape-local-vertex-map: [false, true]
