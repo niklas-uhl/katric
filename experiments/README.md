@@ -29,10 +29,10 @@ further notebooks next to it (`just notebook <name>`). `uv sync --group eval` in
 
 ## Suites
 
-The variants: DiTriC (default) and CETRIC (`--contraction`). The suites below, except `baseline` and `baseline-rmat`, were written
-before the rename of 2026-11-19 and still use `--algorithm patric` (DiTriC) / `cetric-x` (CETRIC), which stay accepted; `--algorithm
-cetric` (pre-CETRIC) was removed and now fails, run it from the tag `pre-refactor`. `eval/katric_eval.py` gives every
-run a `variant` column from either spelling.
+The variants: DiTriC (default) and CETRIC (`--contraction`). Results recorded before the rename of 2026-11-19 carry
+`--algorithm patric` (DiTriC) / `cetric-x` (CETRIC) / `cetric` (pre-CETRIC); the binary rejects these names since
+2026-12-08 and the suites use `algorithm: katric` with `contraction`. Run pre-CETRIC from the tag `pre-refactor`.
+`eval/katric_eval.py` gives every run a `variant` column from either spelling.
 
 Defaults changed 2026-11-23: `--primary-cost-function IDPD`, `--rebalance-threshold 1.5`, `--rebalance-precheck
 degree-bound` and message trimming on (`no-message-trimming: true` turns it off, as kaval omits false flags). The
@@ -58,7 +58,7 @@ BriefKAsten branches and were removed (last in `b830559`).
 | `straggler` | Per-rank times (Caliper recorder via environment variables) of the ghost exchanges on permuted RGG at 1536 cores, IDPD / none, after fadbd12; read with `eval/perrank.py`. Since 2026-11-23 also per-rank resource counters of the pattern build (`eval/perrank.py --counters`) |
 | `rmat-volume` | Per-rank send volume and oriented-graph shape on RMAT with the defaults (IDPD at 1.5), up to 768 cores: where the volume imbalance after balancing comes from (Caliper recorder; `eval/perrank.py --counters`) |
 | `rhg-seeds` | RHG (with and without locality) at 1536 / 3072 with the `phases` seed and two others, none vs IDPD at 1.5: is the 3072 hub an outlier, and does the achievable-balance threshold keep the graph there |
-| `paper-real-world` | Strong scaling of DiTriC (`patric`) and CETRIC (`cetric-x`), 512 to 32768 cores |
+| `paper-real-world` | Strong scaling of DiTriC and CETRIC, 512 to 32768 cores |
 | `paper-weak-scaling` | Weak scaling on RGG 2D, RHG and GNM, 512 to 32768 cores |
 | `paper-hybrid-real-world` | Hybrid CETRIC (MPI + TBB), 1 to 48 threads per rank |
 | `verify-competitors` (+ `-grape`) | `--verify`, 2 iterations, every competitor and KaTric on small generated inputs and live-journal, at 144 cores (square, for Tom2D); GRAPE at 1 rank per node x 48 threads |

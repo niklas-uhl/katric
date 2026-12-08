@@ -165,7 +165,7 @@ def _runs(tk, run_of_profile, dir_of_profile):
     return runs.with_columns(_variant(runs)).drop("profile")
 
 
-# --algorithm before the rename of 2026-11-19 (still accepted, it then overrides --contraction)
+# --algorithm before the rename of 2026-11-19, in results recorded before; the binary rejects these names since 2026-12-08
 ALGORITHMS = {"patric": "DiTriC", "cetric-x": "CETRIC", "cetric_x": "CETRIC", "cetric": "pre-CETRIC"}
 
 

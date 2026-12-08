@@ -112,31 +112,14 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
       ->default_str("true");
 
   add_enum_option(app, "--degree-exchange", conf.degree_exchange);
-  // Removed in 401dcb9 (there are no barriers between the phases any more);
-  // still accepted, and ignored, so that job files generated before still run.
-  // Remove once they have.
-  app.add_flag("--global-synchronization", "Ignored (deprecated)");
-
   app.add_flag("--contraction", conf.contraction,
                "CETRIC: the local phase also finds the triangles with two "
                "local vertices (through the ghosts' out-edges to "
                "local vertices), the global phase sends only the cut edges. "
                "Without: DiTriC");
-  // Before the rename (2026-11-19) the variants were --algorithm patric
-  // (DiTriC), cetric-x (CETRIC) and cetric (pre-CETRIC, removed). Still
-  // accepted so that job files generated before still run; remove once they
-  // have.
-  std::vector<std::string> algorithms{"patric", "cetric-x", "cetric_x",
-                                      "cetric"};
-  for (katric::Algorithm value : magic_enum::enum_values<katric::Algorithm>()) {
-    algorithms.push_back(katric::cli_name(value));
-  }
-  std::string algorithm = katric::cli_name(conf.algorithm);
-  app.add_option("--algorithm", algorithm,
-                 "katric, or a competitor (doc/competitors.md; each needs its "
-                 "CMake option KATRIC_COMPETITOR_<NAME>). "
-                 "Deprecated: patric = katric, cetric-x = katric --contraction")
-      ->transform(CLI::IsMember(algorithms, CLI::ignore_case));
+  add_enum_option(app, "--algorithm", conf.algorithm)
+      ->description("katric, or a competitor (doc/competitors.md; each needs "
+                    "its CMake option KATRIC_COMPETITOR_<NAME>)");
 
   add_enum_option(app, "--tric-variant", conf.tric_variant)
       ->group("TriC (--algorithm tric)");
@@ -266,29 +249,12 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   app.add_option("--hybrid-cutoff-scale", conf.hybrid_cutoff_scale);
 
   CLI11_PARSE_MPI(app, argv.size(), argv.data(), comm.rank(), comm.size());
-  if (algorithm == "cetric") {
-    if (comm.rank() == 0) {
-      std::cerr << "--algorithm cetric (pre-CETRIC) was removed; run it from "
-                   "the tag pre-refactor. CETRIC is "
-                   "--contraction (formerly --algorithm cetric-x)\n";
-    }
-    MPI_Finalize();
-    std::exit(1);
-  }
-  if (algorithm == "patric" || algorithm == "cetric-x" ||
-      algorithm == "cetric_x") {
-    conf.contraction = algorithm != "patric";
-    algorithm = katric::cli_name(
-        katric::Algorithm::katric);  // recorded as katric (variant:
-                                     // --contraction)
-  }
-  conf.algorithm = *magic_enum::enum_cast<katric::Algorithm>(algorithm);
   if (!katric::is_compiled_in(conf.algorithm)) {
     if (comm.rank() == 0) {
       std::string name(magic_enum::enum_name(conf.algorithm));
       std::ranges::transform(name, name.begin(),
                              [](unsigned char c) { return std::toupper(c); });
-      std::cerr << "--algorithm " << algorithm
+      std::cerr << "--algorithm " << katric::cli_name(conf.algorithm)
                 << " is not compiled in: configure with -DKATRIC_COMPETITOR_"
                 << name << "=ON\n";
     }

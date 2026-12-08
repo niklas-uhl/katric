@@ -109,10 +109,10 @@ prerequisite for this batch.
 
 ## Before building
 
-- [ ] Competitor stack reviewed and merged (PRs #2-#8)
-- [ ] Remove `include/katric/straggler_debug.h` and the compatibility options (`--global-synchronization`,
-      `--algorithm patric|cetric-x`)
-- [ ] Suites `final-weak`, `final-real-world`, `final-ablation`, competitor suites; `variant` column in
-      `eval/katric_eval.py`
+- [x] Competitor stack reviewed and merged (PRs #2-#8)
+- [x] Remove `include/katric/straggler_debug.h` and the compatibility options (`--global-synchronization`,
+      `--algorithm patric|cetric-x`) (2026-12-08; old suites switched to `algorithm: katric` + `contraction`)
+- [x] `variant` column in `eval/katric_eval.py`
+- [ ] Suites `final-weak`, `final-real-world`, `final-ablation`, competitor suites
 - [ ] Local smoke run with `--verify` for every algorithm; dry run of job count and core hours
-- [ ] hyperlink2012 feasibility job
+- [ ] hyperlink2012 feasibility job (suite `hyperlink-feasibility` written; needs the cluster build)

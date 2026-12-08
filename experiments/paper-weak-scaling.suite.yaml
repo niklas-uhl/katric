@@ -14,7 +14,8 @@ time_limit: 5
 graphs:
   - import: paper-weak-scaling
 config:
-  - algorithm: [patric, cetric-x]
+  - algorithm: katric
+    contraction: [false, true]
     message-queue: legacy
     threshold: local-nodes
     threshold-scale: 1.0

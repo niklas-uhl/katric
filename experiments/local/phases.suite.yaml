@@ -1,5 +1,5 @@
-# Since the rename of 2026-11-19, the pre-CETRIC configurations (`algorithm: cetric`) fail: pre-CETRIC was removed
-# (doc/refactoring-plan.md, "Variants"); run them from the tag pre-refactor.
+# The pre-CETRIC configurations (`algorithm: cetric`) were removed with pre-CETRIC itself (doc/refactoring-plan.md,
+# "Variants"); run them from the tag pre-refactor. DiTriC / CETRIC = katric without / with --contraction.
 # Laptop version of ../phases.suite.yaml (see there): 1 core is the sequential baseline (no global phase).
 name: phases
 executable: apps/katric
@@ -11,17 +11,8 @@ time_limit: 2
 graphs:
   - import: phases
 config:
-  - algorithm: [patric, cetric-x]
-    threshold: local-nodes
-    degree-exchange: dense
-    communication-policy: new
-    primary-cost-function: none
-    no-message-trimming: true
-    intersection-method: merge
-    iterations: 3
-  # appended (so the indices of the configurations above stay the same): pre-CETRIC, cut edges oriented outward in
-  # the local phase, no ghost expansion
-  - algorithm: cetric
+  - algorithm: katric
+    contraction: [false, true]
     threshold: local-nodes
     degree-exchange: dense
     communication-policy: new
@@ -30,7 +21,8 @@ config:
     intersection-method: merge
     iterations: 3
   # appended: the three algorithms with the 2D grid indirection in the global phase (the paper's choice at large p)
-  - algorithm: [patric, cetric-x, cetric]
+  - algorithm: katric
+    contraction: [false, true]
     threshold: local-nodes
     degree-exchange: dense
     communication-policy: grid

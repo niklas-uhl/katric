@@ -9,14 +9,16 @@ time_limit: 1
 graphs:
   - import: examples
 config:
-  - algorithm: [patric, cetric-x]
+  - algorithm: katric
+    contraction: [false, true]
     threshold: local-nodes
     degree-exchange: dense
     communication-policy: [new, grid]
     intersection-method: merge
     iterations: 2
     verify: true
-  - algorithm: cetric-x
+  - algorithm: katric
+    contraction: true
     threshold: local-nodes
     edge-partitioning: true
     local-parallel: true

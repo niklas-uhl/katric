@@ -22,7 +22,7 @@ graphs:
     seed: 28475421
     scale_weak: true
 config:
-  - algorithm: patric
+  - algorithm: katric
     message-queue: legacy
     threshold: local-nodes
     degree-exchange: dense

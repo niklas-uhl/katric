@@ -13,7 +13,8 @@ threads_per_rank: [1, 3, 6, 12, 24, 48]
 graphs:
   - import: real-world-core
 config:
-  - algorithm: cetric-x
+  - algorithm: katric
+    contraction: true
     message-queue: legacy
     threshold: local-nodes
     threshold-scale: 1.0

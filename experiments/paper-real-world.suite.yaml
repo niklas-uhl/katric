@@ -14,7 +14,8 @@ threads_per_rank: [1]
 graphs:
   - import: paper-real-world
 config:
-  - algorithm: [patric, cetric-x]
+  - algorithm: katric
+    contraction: [false, true]
     message-queue: legacy
     threshold: local-nodes
     threshold-scale: 1.0
