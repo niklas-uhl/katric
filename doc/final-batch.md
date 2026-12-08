@@ -171,6 +171,28 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   rebalance decision stays on the cost. Local (8 ranks, unscrambled R-MAT N=20, M=24, IDPD): b = 0 identical to before;
   b = 0, 0.25, 0.5: out-edges max/avg 2.20 / 2.00 / 1.80, wedge checks max/avg 1.06 / 1.11 / 1.20, 22.0 / 22.1 / 23.0 s,
   same count. Suite `lb-twitter-edge-weight` (b = 0.25, 0.5 on twitter, 144 cores)
+- lb-twitter (144 cores, DiTriC): none 245 s (wedge checks max/avg 7.4, out-edges 1.5, termination avg 154 s), N timeout
+  (300 s), IDPD 119 s (wedge checks 1.32, but out-edges 13.8, vertices 25x, peak RSS 7.2 GB vs 1.0 avg, 38.5 s in
+  primary_load_balancing on that rank, global phase 72 s). IDPD balances the work and halves the time; the pile-up
+  costs the rest
+- Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
+
+  | | R-MAT | RHG | twitter | uk-2007-05 |
+  |---|---|---|---|---|
+  | KaTric | 13.0 / 20.5 | 4.6 / 4.9 | 125.5 / 52.5 | 52.4 / 31.1 |
+  | KaTric contraction | 15.0 / 19.9 | 4.9 / 3.7 | 130.3 / 54.0 | 47.7 / 29.5 |
+  | TriC plain | OOM / OOM | OOM / TO | OOM / OOM | OOM / OOM |
+  | TriC buffered, hash2 (8000, 2^21) | TO | TO | TO | OOM / TO |
+  | xxtric | TO | TO | TO | OOM |
+  | HavoqGT | TO | 33.0 / 24.2 | TO | OOM |
+  | LCC (trimmed) | 154 | 49.8 / 25.6 | TO | OOM |
+  | TriPoll none | 21.4 | 9.9 / 11.0 | OOM | OOM |
+  | TriPoll nlnr | 104 | 32.9 / 16.1 | OOM | OOM |
+  | Tom2D | 8.7 | 6.6 / 9.8 | 31.1 | OOM |
+
+  (576-core runs of xxtric, HavoqGT, LCC, TriPoll, Tom2D on R-MAT / twitter / uk pending.) TriC plain's "aborted" is
+  `std::bad_alloc` too. GRAPE (ranks x 48 threads, 3 | 12 ranks): RHG 57.3 / 65.5 s (local vertex map 92.2 / abort),
+  R-MAT 248 / TO, twitter and uk TO; KaTric's control at those rank counts: RHG 37.5 / 39.3, uk 274.5 at 12, else TO
 - hyperlink-feasibility: 6144 cores killed (out of memory) ~20 s in, both configurations, after KaGen's input (3.56 B
   vertices, 224 B directed edges, largest rank 111 M edges = 3.0x avg, the hub); suspect the same redistribution
 
