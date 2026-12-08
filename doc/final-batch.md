@@ -23,8 +23,9 @@ prerequisite for this batch.
   ranks for every power-of-two p (expected max/avg edges 2.3 at 4 or 12 ranks, 5.3 at 16, 12.7 at 576; doc/competitors.md,
   GRAPE). Same round-robin vertex
   remapping, only the rank boundaries move by edge count (whole vertices per rank), so the graph is unchanged.
-  Planned on top (user, 2026-12-07): scrambled ids, KaGen PR #112 (`scramble_ids=1`); pin pending (v1.3.0 + cherry-pick
-  or upstream main, which also changes RHG via bef6298)
+  On top: scrambled ids (`scramble_ids=1`, Graph500 scrambling, KaGen #112). KaGen pinned to v1.3.1 (2026-12-08),
+  which also fixes RHG's possibly missing reverse edges between local chunks (bef6298), so RHG graphs may differ from
+  v1.3.0's
 - Paper real-world (8): europe, usa, uk-2007-05, orkut, live-journal, twitter, webbase-2001, friendster. Verify the
   europe / usa paths against KaCCv2's instance files
 - Feasibility first, one small job: WDC hyperlink2012 (HavoqGT, TriPoll used it; on SuperMUC from KaCCv2, which ran

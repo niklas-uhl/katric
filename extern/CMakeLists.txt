@@ -117,7 +117,7 @@ set(KAGEN_USE_XXHASH ON)
 FetchContent_Declare(
   kagen
   GIT_REPOSITORY https://github.com/KarlsruheGraphGeneration/KaGen
-  GIT_TAG v1.3.0
+  GIT_TAG v1.3.1
   GIT_SHALLOW ON
   SYSTEM EXCLUDE_FROM_ALL)
 
