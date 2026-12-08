@@ -1,0 +1,20 @@
+# Where does hyperlink2012 run out of memory (doc/final-batch.md, 2026-12-08)? hyperlink-feasibility and
+# hyperlink-no-lb were killed at 6144 cores right after KaGen's input. --log-memory logs the peak RSS (max, avg, rank
+# of the max) after the input and each phase, so the last line before a kill names the phase. Estimate (45-60 B per
+# directed input edge from twitter / uk-2007-05): 6144 needs 1.6-2.2 GB per rank (killed), 12288 0.8-1.1 GB plus the
+# hub's rank (~95 M edges). DiTriC, grid, one iteration.
+# Build: needs the binary with --log-memory. Two jobs (1 run of up to 20 min each):
+#   just run-supermuc-experiment hyperlink-memory --cores 6144 12288 --max-cores 12288   (kaval's default cap is 8000)
+name: hyperlink-memory
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: web-large
+config:
+  - contraction: false
+    communication-policy: grid
+    log-memory: true
+    iterations: 1

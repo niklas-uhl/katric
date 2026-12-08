@@ -82,6 +82,10 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "cost alone); the rebalance decision stays on the cost")
       ->check(CLI::Range(0.0, 0.99))
       ->capture_default_str();
+  app.add_flag("--log-memory", conf.log_memory,
+               "Log the peak RSS (max and avg over the ranks, rank of the "
+               "max) after the input and each phase; synchronizes the ranks "
+               "at every phase boundary");
   add_enum_option(app, "--rebalance-precheck", conf.rebalance_precheck)
       ->description(
           "degree-bound: first the cost with each ghost's out-degree bounded "

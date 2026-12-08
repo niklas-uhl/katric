@@ -55,6 +55,7 @@
 #include "./memory_environment.h"
 #include "./parse_config.h"
 #include "./verify.h"
+#include "katric/memory_log.h"
 #include "katric/caliper.h"
 #include "katric/config.h"
 #include "katric/input.h"
@@ -155,6 +156,7 @@ auto main(int argc, char* argv[]) -> int {
       CALI_CXX_MARK_SCOPE("ingest");
       algorithm->ingest(std::move(graph));
     }
+    katric::log_memory(conf.log_memory, "input and ingest", comm);
 
     size_t triangles = 0;
     bool mismatch = false;

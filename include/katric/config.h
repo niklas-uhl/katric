@@ -132,6 +132,9 @@ struct Config {
   /// degrees), `--primary-edge-weight`: each rank then gets at most about
   /// avg / β edges and avg / (1 - β) cost. 0 = the cost alone
   double primary_edge_weight = 0.0;
+  /// Log the peak RSS (max, avg, rank of the max) after each phase
+  /// (`--log-memory`, katric/memory_log.h)
+  bool log_memory = false;
   RebalancePrecheck rebalance_precheck = RebalancePrecheck::degree_bound;
   /// CETRIC instead of DiTriC: the ghosts' out-edges in the local phase, only
   /// the cut edges in the global phase

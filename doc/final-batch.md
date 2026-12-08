@@ -191,6 +191,13 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   input. So not (only) the load balancing. The kill reports cover ~100 nodes, but Hydra SIGKILLs every rank after the
   first death, so they do not locate it; KaTric logs nothing before the end of a run, and peak_rss_kib is only
   recorded in the global phase. Unknown: which phase, and whether it is the hub's rank (111 M edges) or all nodes
+- Estimate (2026-12-08): peak RSS ~45-60 B per directed input edge on average (twitter 144: 1.0 GB / 16.7 M edges;
+  uk-2007-05 576: 0.5 GB / 11.5 M); budget ~1.9 GB per rank (96 GB, 48 ranks). hyperlink2012 (224.5 B directed edges):
+  6144 cores 1.6-2.2 GB per rank (killed, consistent), 12288 0.8-1.1 GB plus the hub's rank (~95 M edges, 4-6 GB): fits.
+  No smaller core count in the 48 x 2^k series; 6144 only with fewer ranks per node or less memory per edge (the
+  pristine input is kept next to KaTric's graph for repeated iterations: ~8-16 B per edge). `--log-memory` (peak RSS
+  max / avg / rank after the input and each phase) and suite `hyperlink-memory` (6144, 12288; `--max-cores 12288`,
+  kaval's default cap is 8000)
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |

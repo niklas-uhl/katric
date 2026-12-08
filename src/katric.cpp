@@ -12,6 +12,7 @@
 
 #include "katric/config.h"
 #include "katric/graph/graph.h"
+#include "katric/memory_log.h"
 #include "katric/phases/global.h"
 #include "katric/phases/load_balancing.h"
 #include "katric/phases/local.h"
@@ -28,12 +29,18 @@ auto count_triangles(kagen::Graph const& input,
     CALI_CXX_MARK_SCOPE("input_graph");
     return graph::Graph::from_kagen(input, comm);
   }();
+  log_memory(conf.log_memory, "input_graph", comm);
   G = primary_load_balancing(std::move(G), conf);  // vertices move: a new graph
+  log_memory(conf.log_memory, "primary_load_balancing", comm);
   std::size_t const threshold = get_threshold(G, conf);
   preprocessing(G, conf);
+  log_memory(conf.log_memory, "preprocessing", comm);
   local_phase(G, conf, triangles);
+  log_memory(conf.log_memory, "local_phase", comm);
   global_ids(G, conf);
+  log_memory(conf.log_memory, "global_ids", comm);
   global_phase(G, conf, threshold, triangles);
+  log_memory(conf.log_memory, "global_phase", comm);
   return reduce(triangles, comm);
 }
 
