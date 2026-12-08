@@ -161,6 +161,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "entries, i.e. no cap (its default)")
       ->capture_default_str()
       ->group("xxtric (--algorithm xxtric)");
+  app.add_flag("--xxtric-sparse-ranges", conf.xxtric_sparse_ranges,
+               "Fetch the neighbour id ranges of the ghosts from their owners "
+               "instead of xxtric's allreduce of all 2n ranges onto every "
+               "rank (O(n) memory per rank); the pruning stays the same")
+      ->group("xxtric (--algorithm xxtric)");
   app.add_option("--lcc-cache-size", conf.lcc_cache_size,
                  "Bytes per rank LCC computes CLaMPI's cache sizes from (LCC "
                  "hard-coded 8 GiB). No effect, as published, unless "

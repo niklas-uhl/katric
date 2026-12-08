@@ -6,7 +6,8 @@
 #         min(2 ghosts, size), max over ranks), both with --tric-sparse-ranges (O(local + ghosts) instead of O(n) id
 #         ranges per rank; same pruning, messages and count). Buffer in 8-byte entries per neighbouring rank: TriC's
 #         default 8000, and the HPEC'22 paper's 2^21 for hash2
-#   xxtric: buffer capped at 8000 (its published default, no cap, ran out of memory in the first look)
+#   xxtric: buffer capped at 8000 (its published default, no cap, ran out of memory in the first look), with
+#         --xxtric-sparse-ranges (as TriC's)
 #   HavoqGT: defaults (delegate threshold 2^20 = HavoqGT's own default; after degree ordering the out-degrees are small,
 #         HPEC'17)
 #   LCC: --lcc-trim-memory (leaves out O(N) arrays it never reads; same count); published LCC is the ablation
@@ -41,6 +42,7 @@ config:
     tric-sparse-ranges: true
   - algorithm: xxtric
     xxtric-buffer-size: 8000
+    xxtric-sparse-ranges: true
   - algorithm: havoqgt
   - algorithm: lcc
     lcc-trim-memory: true

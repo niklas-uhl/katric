@@ -188,6 +188,9 @@ struct Config {
   /// xxtric's per-rank buffer size (its `-s`); -1, its default, means twice
   /// the number of ghost entries, i.e. no cap
   std::int64_t xxtric_buffer_size = -1;
+  /// xxtric: the neighbour id ranges of the ghosts from their owners instead
+  /// of the allreduce of all 2n ranges onto every rank (as --tric-sparse-ranges)
+  bool xxtric_sparse_ranges = false;
   /// LCC: bytes per rank for CLaMPI's RMA caches (LCC hard-coded 8 GiB). No
   /// effect, as published (CLaMPI read its sizes before LCC sets them),
   /// unless lcc_apply_cache_size

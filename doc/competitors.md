@@ -218,7 +218,8 @@ and pinned in `extern/CMakeLists.txt` (LCC pins CLaMPI); a clean build of all fi
 
 - [ ] `niklas-uhl/tric` `katric`: `6939dbe..f1dec08` (5 commits; library target, `namespace tric`, inrecv, bug fixes,
       `vertex_ranges.hpp` for `--tric-sparse-ranges`)
-- [ ] `niklas-uhl/xxtric` `katric`: `eb797a3..4521532` (3 commits; CPU path as library, TriC's fixes)
+- [ ] `niklas-uhl/xxtric` `katric`: `eb797a3..e839c9a` (4 commits; CPU path as library, TriC's fixes,
+      `vertex_ranges.hpp` for `--xxtric-sparse-ranges`)
 - [ ] `niklas-uhl/havoqgt` `katric`: `fa09fbe..a06e177` (6 commits; library target, count split, `--havoqgt-stats`,
       MPI buffer and empty-rank fixes, bundled YGM → `havoqgt::ygm`)
 - [ ] `niklas-uhl/lcc` `katric`: `42c30b0..cf0f9f1` (4 commits; CMake, `lcc_api.h`, window and degree-reduction fixes)
@@ -462,6 +463,10 @@ User decision after checking what a port would be (fork `46ebfc31` = upstream ma
   `Graph::operator delete` called `free()` on memory from `operator new` (removed).
 - **Validation:** `--verify --iterations 2` at 1, 2, 4 ranks, default buffer and `--xxtric-buffer-size 8000`:
   triangle, hiv, com-amazon, RGG2D, RHG, GNM, RMAT. ctests `katric.<graph>.xxtric[-buffer-size].<p>cores`.
+- **`--xxtric-sparse-ranges`** (2026-12-08, default off = as published): TriC's `vertex_ranges.hpp` instead of the
+  global `erange_` (see TriC). Checked with a temporary build that compares every lookup with `erange_`: no mismatch
+  in ~330 M lookups (RHG, GNM, RMAT plain and scrambled, n=2^14, m=2^17; 1, 2, 4 ranks; buffer -1 and 8000),
+  `--verify` passes. ctests `katric.<graph>.xxtric-sparse-ranges.<p>cores`.
 
 ### LCC: findings (2026-11-24)
 

@@ -36,7 +36,8 @@ using xxtric::MPI_GRAPH_TYPE;
 /// preprocessing here (timed, as KaTric's own sort and TriC's).
 ///
 /// Each run sorts the neighbourhoods (region `preprocessing/sorting`),
-/// constructs TriangleCounting (region `preprocessing`: edge ranges, the local
+/// constructs TriangleCounting (region `preprocessing`: edge ranges (with
+/// --xxtric-sparse-ranges those of local vertices and ghosts), the local
 /// counting, buffer sizing) and calls count() (region `counting`). count()
 /// accumulates into its object, so every run constructs a new one. It marks
 /// edges as done in the graph's edge_stat_. reset() restores KaGen's order of
@@ -85,7 +86,8 @@ public:
                                          graph_->edge_list_);
       }
       counting.emplace(graph_.get(),
-                       static_cast<GraphElem>(conf_.xxtric_buffer_size));
+                       static_cast<GraphElem>(conf_.xxtric_buffer_size),
+                       conf_.xxtric_sparse_ranges);
     }
     {
       CALI_CXX_MARK_SCOPE("counting");

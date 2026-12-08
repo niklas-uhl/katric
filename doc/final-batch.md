@@ -128,7 +128,9 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   - TriC buffered / hash2: every vertex's neighbour id range on every rank (16 n bytes; p MiB per rank at 2^16
     vertices per core, ~3 GB at 3072) -> `--tric-sparse-ranges` (same pruning, messages, count). TriC plain: all
     remote wedges at once (O(wedges), by design, no switch)
-  - xxtric: the same `erange_` allreduce over 2 n entries, no switch yet (port of TriC's `vertex_ranges.hpp` possible)
+  - xxtric: the same `erange_` allreduce over 2 n entries -> `--xxtric-sparse-ranges` (TriC's `vertex_ranges.hpp`
+    ported, 2026-12-08; checked against `erange_` on every lookup)
+  - No A/B of the sparse ranges in the batch: they change only memory (and a hash lookup per ghost range)
   - LCC: `--lcc-trim-memory`; GRAPE: `--grape-local-vertex-map` (GRAPE's own local loader, vertices hashed to ranks)
   - HavoqGT, TriPoll, Tom2D: no O(n) state per rank (Tom2D O(n / sqrt p) by design)
 - HavoqGT R-MAT timeout (first look, 144 and 576): "Number of Delegates: 0" with the threshold 2^20, which is
