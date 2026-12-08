@@ -1,0 +1,37 @@
+# Inputs of edge-weight-check: the weak-scaling generators as in the second look (scrambled edge-balanced R-MAT, RHG)
+# and the two large real-world graphs. Time limits per run, generous for KaTric (second look: R-MAT 13-21 s, RHG 5 s,
+# twitter 53-130 s, uk-2007-05 30-52 s).
+name: edge-weight-check
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: rmat
+    N: 16
+    M: 20
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421
+    scale_weak: true
+    time_limit: 120s
+  - generator: kagen
+    type: rhg
+    N: 16
+    M: 20
+    gamma: 2.8
+    seed: 28475421
+    scale_weak: true
+    time_limit: 120s
+  - generator: kagen
+    type: file
+    graph_name: twitter
+    filename: misc/twitter-2010.parhip
+    input_format: parhip
+    distribution: balance-edges
+    time_limit: 300s
+  - generator: kagen
+    type: file
+    graph_name: uk-2007-05
+    filename: clustering_dimacs10/uk-2007-05.parhip
+    input_format: parhip
+    distribution: balance-edges
+    time_limit: 300s

@@ -1,0 +1,21 @@
+# Should --primary-edge-weight 0.25 become the default (doc/final-batch.md, 2026-12-08)? On twitter at 144 cores it
+# took DiTriC from 119 to 80 s; here: does it hurt where IDPD already works? b = 0 (today), 0.25, and 0.99 (~ D, edge
+# balancing, applied only when IDPD's check says rebalance). DiTriC, IDPD, current defaults otherwise. One iteration.
+# Build: the binary with --primary-edge-weight. 6 jobs (4 + 2, max 6 and 15 min):
+#   just run-supermuc-experiment edge-weight-check --cores 576 3072 --input-filter rmat_n16 rhg_n16
+#   just run-supermuc-experiment edge-weight-check --cores 576 --input-filter twitter uk-2007-05
+# (--input-filter matches substrings of the option string: plain "rmat" also matches "input_format")
+name: edge-weight-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - algorithm: katric
+    contraction: false
+    primary-cost-function: IDPD
+    primary-edge-weight: [0, 0.25, 0.99]
+    iterations: 1

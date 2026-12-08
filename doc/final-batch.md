@@ -179,6 +179,9 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   peak RSS 2.3 GB, primary_load_balancing max 14.5 s, global phase 60 s), b = 0.5 90.9 s (out-edges 2.8, wedge checks
   2.14), b = 0 119 s. With b = 0.25 the global phase is mostly work every rank has: per rank on average 23 s handling,
   17.6 s sending (221 M words), max/avg ~1.5; no longer the pile-up
+- D (edge balancing as cost) is `none` on the edge-balanced inputs (files, scrambled R-MAT): twitter 245 s, wedge
+  checks 7.4x; b -> 1 is D. Suite `edge-weight-check` (b = 0, 0.25, 0.99 ~ D): scrambled R-MAT and RHG at 576 / 3072,
+  twitter and uk-2007-05 at 576; decides whether b = 0.25 becomes the default
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |
