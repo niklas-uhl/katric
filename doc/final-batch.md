@@ -155,6 +155,19 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   binary search. The hub's wedges grow superlinearly with n in weak scaling (RHG max degree ~ n^(1/(gamma-1))), and its
   rank sets the time (xxtric local counting min/avg/max 0.9 / 1.3 / 2.9 s on 8 ranks). Nothing to fix: it is their
   algorithm
+- Second look, 144 cores, R-MAT / twitter (s): KaTric 7.8 / 119, Tom2D 3.0 / 27, TriPoll none 16.7 / out of memory,
+  nlnr 98.7 / out of memory, LCC 148 / timeout, HavoqGT timeout / timeout, TriC (all) and xxtric timeout or out of
+  memory. GRAPE (3 x 48): RHG 27.2 s, with the local vertex map 63.7 s; R-MAT ~195 s; twitter, uk-2007-05 timeout.
+  KaTric's count control at 3 ranks timed out except on RHG
+- **KaTric on twitter (144 cores):** after the primary load balancing (IDPD) one rank holds 7.3 M vertices (avg 0.29 M)
+  and 115.6 M of 1.2 B oriented out-edges (13.8x avg), peak RSS 7.5 GB (avg 1.1 GB); it spends 38.6 s in
+  `primary_load_balancing`, the others wait 36 s in the degree exchange, global phase 69 s (termination avg 39 s).
+  Locally (8 ranks) IDPD does what it should on unscrambled R-MAT (wedge checks max/avg 3.63 -> 1.06, global phase
+  23.2 -> 9.7 s) and does not trigger on scrambled R-MAT. Hypothesis: IDPD gives vertices without in-edges cost 0
+  (after degree orientation: the low-degree followers), and the prefix split by cost puts a long contiguous run of them
+  on one rank. Suites `lb-twitter` (none / N / IDPD) and `hyperlink-no-lb` (6144, none) queued
+- hyperlink-feasibility: 6144 cores killed (out of memory) ~20 s in, both configurations, after KaGen's input (3.56 B
+  vertices, 224 B directed edges, largest rank 111 M edges = 3.0x avg, the hub); suspect the same redistribution
 
 ## Before building
 
