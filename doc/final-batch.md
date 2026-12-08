@@ -107,6 +107,28 @@ prerequisite for this batch.
   graph (`eval/katric_eval.py --counts`). KaGen graphs depend on the number of ranks, so GRAPE (1 rank per node)
   gets a KaTric control at its rank count in verify-competitors-grape
 
+## Competitor configurations (2026-12-08)
+
+Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor papers' inputs"), first look
+(competitors-first-look_26_12_04), second look (`competitors-second-look`, pending).
+
+- TriC: the README recommends the default build (= `plain`, `cfastric.hpp`) or the aggregate-buffered versions, and
+  AGGR_BUFR_INRECV to avoid double counting. The LCC paper (Strausz et al.) ran plain where it fit and "TriC Buffered"
+  (`buffered`, AGGR_BUFR) for scale-free graphs, buffer the largest up to 16 MiB, always `-b` (edge-balanced); xxtric's
+  paper compares against TriC with the same buffer sizes. The buffer is in 8-byte entries per neighbouring rank (TriC
+  default 8000 = 64 KB). TriC's HPEC'20/'22 papers have no open full text. First look: plain out of memory / timeout
+  on RHG and aborted on (unscrambled) R-MAT; inrecv timed out on everything but rgg2d -> dropped
+- HavoqGT R-MAT timeout (first look, 144 and 576): "Number of Delegates: 0" with the threshold 2^20, which is
+  HavoqGT's own default (ingest_edge_list, generate_rmat). Not the cause: Pearce HPEC'17 counts on the degree-ordered
+  graph without delegates ("a simple 1D partitioning of the DOD graph is now feasible"), and its max out-degree is
+  small (665 at scale 20). The cause is volume: one visitor per wedge, and R-MAT has 8.6x the wedges per edge of GNM
+  at scale 20 (78 vs 9.1, numpy estimate, Graph500 parameters), more at larger scale; GNM already took 25 s at 144.
+  Plus the hub ranks of the unscrambled, vertex-balanced input
+- TriPoll: the paper does not name a routing scheme (24 processes per node); YGM's paper (Pearce et al. HPEC'19)
+  reports NLNR scaling better. Both `none` and `nlnr` run (user, 2026-12-08). First look: none faster up to 576,
+  nlnr improving with p (GNM 39 -> 17 s vs none 7.5 -> 9.6 s); R-MAT at 576 out of memory with both
+- GRAPE: `--grape-global-count` no difference (live-journal 24.4 vs 24.8 s) -> published setting only
+
 ## Before building
 
 - [x] Competitor stack reviewed and merged (PRs #2-#8)
