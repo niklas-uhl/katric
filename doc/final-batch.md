@@ -182,6 +182,11 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
 - D (edge balancing as cost) is `none` on the edge-balanced inputs (files, scrambled R-MAT): twitter 245 s, wedge
   checks 7.4x; b -> 1 is D. Suite `edge-weight-check` (b = 0, 0.25, 0.99 ~ D): scrambled R-MAT and RHG at 576 / 3072,
   twitter and uk-2007-05 at 576; decides whether b = 0.25 becomes the default
+- edge-weight-check, 576 cores (s, b = 0 / 0.25 / 0.99): twitter 47.1 / 24.9 / 61.0, uk-2007-05 24.0 / 19.5 / 66.0;
+  R-MAT 13.2 / 13.2 / 13.3 and RHG 0.3 / 0.4 / 0.3 do not rebalance (counter `rebalanced` 0: IDPD's check finds
+  nothing to fix), so b changes nothing there. twitter b = 0: out-edges max/avg 20.0, LB max 14.7 s, degree-exchange
+  wait 13.2 s; b = 0.25: out-edges 5.1, wedge checks 1.62, peak RSS 0.7 vs 2.1 GB. D (0.99) balances edges (1.8 / 2.0)
+  but not work (wedge checks 7.7 on twitter, 49 on uk). All counts equal. 3072 pending
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |
