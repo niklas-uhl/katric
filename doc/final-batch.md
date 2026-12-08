@@ -187,6 +187,10 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   nothing to fix), so b changes nothing there. twitter b = 0: out-edges max/avg 20.0, LB max 14.7 s, degree-exchange
   wait 13.2 s; b = 0.25: out-edges 5.1, wedge checks 1.62, peak RSS 0.7 vs 2.1 GB. D (0.99) balances edges (1.8 / 2.0)
   but not work (wedge checks 7.7 on twitter, 49 on uk). All counts equal. 3072 pending
+- hyperlink-no-lb (6144, `--primary-cost-function none`): killed like hyperlink-feasibility, right after KaGen's
+  input. So not (only) the load balancing. The kill reports cover ~100 nodes, but Hydra SIGKILLs every rank after the
+  first death, so they do not locate it; KaTric logs nothing before the end of a run, and peak_rss_kib is only
+  recorded in the global phase. Unknown: which phase, and whether it is the hub's rank (111 M edges) or all nodes
 - Second look, wall time per run (s; TO = timeout, OOM = killed / bad_alloc), 144 | 576 cores:
 
   | | R-MAT | RHG | twitter | uk-2007-05 |
