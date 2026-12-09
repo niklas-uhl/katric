@@ -331,6 +331,8 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   direct v0.5.0 default 14.2 s (same settings, other pin: likely #45's drain fix or run-to-run variance ~5 %, single
   runs). Direct 4 KiB on #48 = 12.0 s without overlap, the best so far (uk-queue's 32 KiB 32 slots on v0.5.0: 12.8).
   Buffer size stays 4 KiB
+- Suite `queue-check` (user: yes): direct / direct + overlap / grid on #48 defaults, b = 0.25, R-MAT, RHG, twitter,
+  uk-2007-05 at 576 and 3072
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

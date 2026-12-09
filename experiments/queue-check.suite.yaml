@@ -1,0 +1,30 @@
+# Before the final batch's defaults (doc/final-batch.md, 2026-12-09): do the uk-2007-05 findings at 576 cores hold on
+# the other inputs and at 3072? On BriefKAsten #48 (4 KiB, 16 slots, credit window 16 in buffers): direct 12.1 s vs grid
+# 13.0 s on uk-2007-05 at 576; --overlap-local-phase saved ~1 s with direct on v0.5.0 (uk-overlap-direct), cost 3-5 %
+# on a balanced local run, and hurt on the grid. 3072 is where direct may start losing to the grid (more peers) and
+# where flat-mode limits would show first. DiTriC, b = 0.25, #48 defaults: direct / direct + overlap / grid. Inputs of
+# edge-weight-check: scrambled R-MAT and RHG (weak scaling, 2^16 vertices per core), twitter, uk-2007-05. One iteration.
+# Build: current chore/modernize (BriefKAsten #48). 8 jobs (one per input and core count, 3 runs, max 6-15 min):
+#   just run-supermuc-experiment queue-check --cores 576 3072
+name: queue-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    overlap-local-phase: true
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: grid
