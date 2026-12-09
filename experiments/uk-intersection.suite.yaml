@@ -1,0 +1,38 @@
+# Do the "kind B" slow ranks of uk-volume come from merge intersections against long local out-neighborhoods
+# (doc/final-batch.md, 2026-12-09)? In uk-volume (uk-2007-05, 576 cores) ranks holding few (~250-1200) vertices of
+# out-degree ~2800-3700 had median-sized send volume but handle_ns 3-8 s (median 0.7-1.3 s) and slow sends; merge costs
+# |N+(u)| + |message| per received neighborhood. --intersection-method hybrid binary-searches the longer list when
+# min * log2(max) < min + max. Merge vs hybrid, b = 0.25 (uk-volume's second config otherwise), per-rank Caliper as in
+# uk-volume. Read with
+#   uv run --group eval python eval/perrank_busy.py uk-intersection-perrank/<merge|hybrid>
+# Question: do the kind-B ranks leave the top of the busy time (global_phase - termination), and what remains (the
+# heavy senders, kind A)? One iteration.
+# Build: current chore/modernize. 1 job (2 runs, max 10 min):
+#   just run-supermuc-experiment uk-intersection --cores 576 --input-filter uk-2007-05
+name: uk-intersection
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0.25
+    intersection-method: merge
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-intersection-perrank/merge/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0.25
+    intersection-method: hybrid
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-intersection-perrank/hybrid/rank-%mpi.rank%.cali
