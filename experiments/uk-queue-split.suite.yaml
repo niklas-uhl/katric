@@ -1,0 +1,50 @@
+# Which of buffer size and request slots brings the flat (direct) gain, on BriefKAsten #48 (doc/final-batch.md,
+# 2026-12-09)? uk-queue (v0.5.0): direct 4 KiB / 8 slots 14.2 s, direct 32 KiB / 32 slots 12.8 s (the heavy sender's
+# send time 10.6 -> 5.3 s), two changes at once. Slots cost ~no memory; the buffer size scales the receive bound w B p
+# and the send pool (kascade/KaCCv2 session: 32 KiB, w = 8, flat, p = 6144: ~1.5 GiB per rank; slots alone up to 1.3x
+# there, 16 enough). katric now pins #48 (buffer credits, w = 16, 16 slots). uk-2007-05, 576 cores, DiTriC, b = 0.25,
+# overlap off, one change at a time: direct v0.5.0-like (4 KiB, 8 slots, w = 8, element credits) / direct #48
+# defaults (4 KiB, 16 slots, w = 16) / direct 4 KiB 32 slots / direct 32 KiB 16 slots / direct 32 KiB 32 slots / grid
+# #48 defaults. Compare total, global phase and the heavy sender's send_ns (max) in output/*.counters.json. One iteration.
+# Build: chore/modernize with BriefKAsten #48. 1 job (6 runs, max 15 min):
+#   just run-supermuc-experiment uk-queue-split --cores 576 --input-filter uk-2007-05
+name: uk-queue-split
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    request-slots: 8
+    credit-buffers: 8
+    credit-unit-elements: true
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    request-slots: 32
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    buffer-size: 32768
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: grid

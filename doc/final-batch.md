@@ -316,6 +316,13 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   merge at 5-5.5 ns per element (others ~3: 170-300 k vertices, 7-10 M out-edges, worse locality), 540 / 541 handle
   6 s for 1.4x the work. The rest is per-element cost variation that no count-based cost model captures. Stop tuning
   uk here: 15.2 s (grid, defaults) -> 12.0 s with direct 32 KiB 32 slots + overlap. Flag kept, off
+- BriefKAsten: the KaCCv2 session's findings (PR niklas-uhl/BriefKAsten#48, stack #45-#48; element credits bound only
+  the payload, so flat at large p can exhaust PSM2's receive descriptors; complete_all_sends must stay off; slots 16
+  helped flat up to 1.3x). User, 2026-12-09: continue on the newest branch while KaCCv2's confirmation run takes days ->
+  pinned 2acf82a (feat/buffer-credit-defaults); katric's defaults follow it (16 slots, window 16, buffer credits;
+  `--credit-unit-elements` for v0.5.0's unit; ctest ditric-credit-elements). 121 + 2 ctests pass. Local (rmat21, 4
+  ranks): 16.1-16.7 s with the old settings vs 17.0-17.1 s with the new ones (laptop, not representative). Suite
+  `uk-queue-split` separates buffer size and slots (KaCCv2 session's suggestion)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

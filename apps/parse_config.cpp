@@ -265,6 +265,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   app.add_flag("--flow-control,!--no-flow-control", conf.flow_control,
                "BriefKAsten: credit-based flow control")
       ->default_str("true");
+  app.add_flag("--credit-unit-buffers,!--credit-unit-elements",
+               conf.credit_unit_buffers,
+               "BriefKAsten: a credit is a buffer (default) or an element "
+               "(v0.5.0)")
+      ->default_str("true");
   app.add_option("--credit-buffers", conf.credit_buffers,
                  "BriefKAsten: credit window per peer, in buffers")
       ->check(CLI::PositiveNumber);

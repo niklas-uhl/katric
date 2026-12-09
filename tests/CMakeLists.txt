@@ -38,7 +38,8 @@ if(TARGET katric)
   set(expected_rgg2d_1 416390)
   set(example_configs "cetric" "ditric" "ditric-grid" "ditric-dense-exchange" "cetric-grid-exchange"
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
-      "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight")
+      "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
+      "ditric-credit-elements")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -55,6 +56,9 @@ if(TARGET katric)
   # always redistribute, split by cost and degrees
   set(args_ditric-edge-weight --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
                               --rebalance-threshold 0 --primary-edge-weight 0.25)
+  # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
+  set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements
+                                  --buffer-size 256)
   # always redistribute, by IDPD plus the send term
   set(args_ditric-send-weight --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
                               --rebalance-threshold 0 --primary-send-weight 5)

@@ -165,11 +165,15 @@ FetchContent_Declare(
 # (#29) with the reserve pause (#30), separate forwarding buffers (#40) and the exact redirect limit (#41), both on by
 # default, and the termination drain fixes (#39, #42). The experimental switches of the step-8/9 pins (legacy pool,
 # drop shells, credit budget, delivery window, feeder first, grant divisor) are not in it.
+# Since 2026-12-09 (user: continue on the newest branch while KaCCv2's confirmation run is pending): the head of the
+# stack #45 <- #46 <- #47 <- #48 on v0.5.0: the termination drain polls before its snapshot (#45), complete_all_sends
+# (#46, off; not used), credit_unit (#47) and the defaults buffer credits, window 16, 16 request slots (#48). Re-pin to
+# the release once it is tagged.
 set(BRIEFKASTEN_USE_CXX23 ON)
 FetchContent_Declare(
   BriefKAsten
   GIT_REPOSITORY https://github.com/niklas-uhl/BriefKAsten
-  GIT_TAG 6ffd1af5223a6252bcac16107bc8f1b35461a34a # v0.5.0
+  GIT_TAG 2acf82a10d2a62b39f9e309e258078297f5d8274 # feat/buffer-credit-defaults (PR #48, unreleased)
   SYSTEM)
 
 # katric's own kassert instance (kassert::kassert, used by no other dependency). Its default level applies to every target

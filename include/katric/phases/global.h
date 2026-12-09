@@ -212,7 +212,7 @@ void post_trimmed_messages(graph::Graph const& G,
 }
 
 /// BriefKAsten's configuration from `--buffer-size`, `--request-slots`,
-/// `--flow-control`, `--credit-buffers`. Everything else is BriefKAsten's default (a capacity per
+/// `--flow-control`, `--credit-buffers`, `--credit-unit-*`. Everything else is BriefKAsten's default (a capacity per
 /// destination buffer, no global threshold, idle flush of every buffer on
 /// entering `terminate`).
 inline auto briefkasten_config(Config const& conf) -> briefkasten::Config {
@@ -223,6 +223,9 @@ inline auto briefkasten_config(Config const& conf) -> briefkasten::Config {
   // makes them opt-in, since the large-message receive costs every poll an extra probe
   config.allow_large_messages = true;
   config.num_credit_buffers = conf.flow_control ? conf.credit_buffers : 0;
+  config.credit_unit = conf.credit_unit_buffers
+                           ? briefkasten::CreditUnit::buffers
+                           : briefkasten::CreditUnit::elements;
   return config;
 }
 

@@ -154,14 +154,20 @@ struct Config {
   /// BriefKAsten: capacity of a destination's buffer in bytes (local
   /// threshold); a message larger than it is sent on its own
   std::size_t buffer_size = 4096;
-  /// BriefKAsten: sends in flight at once
-  std::size_t request_slots = 8;
+  /// BriefKAsten: sends in flight at once (BriefKAsten's default since #48:
+  /// 16; v0.5.0 and katric until 2026-12-09: 8)
+  std::size_t request_slots = 16;
   /// BriefKAsten: credit-based flow control (window per peer)
   bool flow_control = true;
   /// BriefKAsten: the credit window per peer, in buffers (BriefKAsten's
-  /// default). With the grid it also sets the proxy's reserve: a proxy holds up
-  /// to a window from every peer.
-  std::size_t credit_buffers = 8;
+  /// default since #48: 16; v0.5.0 and katric until 2026-12-09: 8). With the
+  /// grid it also sets the proxy's reserve: a proxy holds up to a window from
+  /// every peer.
+  std::size_t credit_buffers = 16;
+  /// BriefKAsten: what one credit is (`--credit-unit`): a buffer (BriefKAsten's
+  /// default since #48; bounds the unexpected messages per peer by the window)
+  /// or an element (v0.5.0: bounds only their payload)
+  bool credit_unit_buffers = true;
   Receiver receiver = Receiver::persistent;
   /// BriefKAsten: poll only on every n-th sender vertex (1: on every one, as
   /// the legacy queue); BriefKAsten polls on every call anyway while buffers
