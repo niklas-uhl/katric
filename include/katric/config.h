@@ -130,8 +130,11 @@ struct Config {
   /// The primary load balancing splits by (1 - β) c(v)/C + β deg(v)/M instead
   /// of the cost c(v) alone (C, M: the global sums of the cost and of the
   /// degrees), `--primary-edge-weight`: each rank then gets at most about
-  /// avg / β edges and avg / (1 - β) cost. 0 = the cost alone
-  double primary_edge_weight = 0.0;
+  /// avg / β edges and avg / (1 - β) cost. 0 = the cost alone. Default 0.25
+  /// since 2026-12-09 (0 before): twitter / uk-2007-05 at 576 cores -47 % /
+  /// -19 %; R-MAT and RHG do not rebalance at 576 or 3072, so no change there
+  /// (edge-weight-check)
+  double primary_edge_weight = 0.25;
   /// IDPD only: adds w d+(v) dest(v) to each vertex's cost, the elements v
   /// sends in the global phase (N+(v) to each of the dest(v) ranks holding a
   /// cut out-neighbor, under the input's distribution; without trimming), with

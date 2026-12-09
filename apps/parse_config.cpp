@@ -79,7 +79,7 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "When the primary load balancing redistributes, split by "
                  "(1 - b) cost/total cost + b degree/total degree: at most "
                  "about avg/b edges and avg/(1 - b) cost per rank (0 = the "
-                 "cost alone); the rebalance decision stays on the cost")
+                 "cost alone; default 0.25); the rebalance decision stays on the cost")
       ->check(CLI::Range(0.0, 0.99))
       ->capture_default_str();
   app.add_option("--primary-send-weight", conf.primary_send_weight,
