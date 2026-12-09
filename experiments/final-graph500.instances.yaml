@@ -1,0 +1,18 @@
+# Graph500 R-MAT at a fixed total size, the competitor papers' comparison points: scale 26 and 28, edge factor 16,
+# Graph500 scrambling, edge-balanced. The same graphs as `graph500`, without its time limits (the suites set them).
+name: final-graph500
+graphs:
+  - generator: kagen
+    type: rmat
+    N: 26
+    M: 30
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421
+  - generator: kagen
+    type: rmat
+    N: 28
+    M: 32
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421

@@ -1,0 +1,61 @@
+# Competitors of the final batch (notes/final-batch.md, 2026-12-09), 1 rank per core, at 48 x 2^k cores up to 6144.
+# Configurations as settled by competitors-second-look:
+#   TriC: plain; buffered and hash2 with --tric-sparse-ranges (same pruning, messages and count, no O(n) ranges);
+#         buffer 8000 (TriC's default) and for hash2 also 2^21 (HPEC'22)
+#   xxtric: buffer 8000, --xxtric-sparse-ranges
+#   HavoqGT: defaults. LCC: --lcc-trim-memory. TriPoll: push-pull, routing none and nlnr
+# Tom2D needs square rank counts (final-competitors-tom2d), GRAPE 1 rank per node (final-competitors-grape).
+# 5 iterations with --max-iteration-time 600 (the same rule as KaTric's final suites): the first is warm-up and not
+# reported; a run with an iteration over 600 s stops there and counts as a timeout (exit 3). Per-run limit 1h
+# (input + 5 x 600 s; only catches hangs). Inputs: final-weak, final-real-world and final-graph500 instances.
+# Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors (one binary with
+# KaTric's final suites, BriefKAsten v0.6.0). Counts: against KaTric's at the same rank count
+# (`uv run --group eval eval/katric_eval.py --counts <dirs>`).
+# Cheapest stepwise: enqueue one core count at a time and leave out (--config-index / --input-filter) what failed
+# at the one before.
+#   just run-supermuc-experiment final-competitors --cores node-size-pow2 --min-cores 48 --max-cores 6144
+name: final-competitors
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 1h
+graphs:
+  - import: final-weak
+  - import: final-real-world
+  - import: final-graph500
+config:
+  - algorithm: tric
+    tric-variant: plain
+    iterations: 5
+    max-iteration-time: 600
+  - algorithm: tric
+    tric-variant: buffered
+    tric-buffer-size: 8000
+    tric-sparse-ranges: true
+    iterations: 5
+    max-iteration-time: 600
+  - algorithm: tric
+    tric-variant: hash2
+    tric-buffer-size: [8000, 2097152]
+    tric-sparse-ranges: true
+    iterations: 5
+    max-iteration-time: 600
+  - algorithm: xxtric
+    xxtric-buffer-size: 8000
+    xxtric-sparse-ranges: true
+    iterations: 5
+    max-iteration-time: 600
+  - algorithm: havoqgt
+    iterations: 5
+    max-iteration-time: 600
+  - algorithm: lcc
+    lcc-trim-memory: true
+    iterations: 5
+    max-iteration-time: 600
+  - algorithm: tripoll
+    tripoll-variant: push-pull
+    tripoll-routing: [none, nlnr]
+    iterations: 5
+    max-iteration-time: 600

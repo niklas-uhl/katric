@@ -1,0 +1,56 @@
+# Weak-scaling inputs of the final batch (notes/final-batch.md, 2026-12-09), per core: the paper's rgg2d and RHG
+# (gamma 2.8) at 2^18 vertices / 2^22 edges, GNM at 2^16 / 2^20; rgg2d and RHG permuted (no locality, as in
+# `phases`); R-MAT at 2^16 / 2^20 with Graph500 scrambling and edge-balanced redistribution (it does not weak-scale,
+# so small); and RHG at 2^16 / 2^20 as well, where more competitors get through. No time limits here: the suites set
+# them, KaTric's and the competitors' differ.
+name: final-weak
+graphs:
+  - generator: kagen
+    type: rgg2d
+    N: 18
+    M: 22
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rgg2d
+    N: 18
+    M: 22
+    permute: 1
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rhg
+    N: 18
+    M: 22
+    gamma: 2.8
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rhg
+    N: 18
+    M: 22
+    gamma: 2.8
+    permute: 1
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rhg
+    N: 16
+    M: 20
+    gamma: 2.8
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: gnm-undirected
+    N: 16
+    M: 20
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: rmat
+    N: 16
+    M: 20
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421
+    scale_weak: true

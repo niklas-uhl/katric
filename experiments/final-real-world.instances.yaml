@@ -1,0 +1,53 @@
+# Real-world inputs of the final batch (notes/final-batch.md): the paper's eight, with europe-osm (public) for the
+# paper's PTV Europe. The same graphs as paper-real-world, without its time limits (the suites set them).
+name: final-real-world
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: file
+    graph_name: europe-osm
+    filename: street_networks_dimacs10/europe.osm.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: usa
+    filename: clustering_dimacs10/road_usa.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: uk-2007-05
+    filename: clustering_dimacs10/uk-2007-05.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: orkut
+    filename: snap/com-orkut.ungraph.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: live-journal
+    filename: snap/com-lj.ungraph.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: twitter
+    filename: misc/twitter-2010.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: webbase-2001
+    filename: misc/webbase-2001.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: friendster
+    filename: snap/com-Friendster.parhip
+    input_format: parhip
+    distribution: balance-edges
