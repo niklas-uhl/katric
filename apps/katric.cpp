@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -53,6 +52,7 @@
 
 #include "./algorithm.h"
 #include "./build_info.h"
+#include "./iteration_watchdog.h"
 #include "./memory_environment.h"
 #include "./parse_config.h"
 #include "./verify.h"
@@ -161,7 +161,6 @@ auto main(int argc, char* argv[]) -> int {
 
     size_t triangles = 0;
     bool mismatch = false;
-    bool too_slow = false;
     auto min_time = kamping::v2::clock::duration::max();
     cali::Annotation iteration_annotation("iteration", CALI_ATTR_NESTED);
     for (size_t iter = 0; iter < conf.iterations; ++iter) {
@@ -178,6 +177,8 @@ auto main(int argc, char* argv[]) -> int {
         // output is the iteration's run time
         CALI_CXX_MARK_SCOPE("total");
         auto const start = kamping::v2::clock::now();
+        katric::IterationWatchdog const watchdog(
+            conf.max_iteration_time, iter, conf.iterations, comm.rank() == 0);
         algorithm->run();
         kamping::v2::barrier(comm);
         local_time = kamping::v2::clock::now() - start;
@@ -203,20 +204,6 @@ auto main(int argc, char* argv[]) -> int {
               triangles, expected_triangles);
           mismatch = true;
         }
-        too_slow = conf.max_iteration_time > 0.0 &&
-                   std::chrono::duration<double>(time).count() >
-                       conf.max_iteration_time;
-        if (too_slow) {
-          SPDLOG_LOGGER_ERROR(spdlog::get("root"),
-                              "iteration {}/{}: {} exceeds --max-iteration-time "
-                              "{} s, stopping",
-                              iter + 1, conf.iterations, time,
-                              conf.max_iteration_time);
-        }
-      }
-      kamping::v2::bcast(kamping::v2::views::ref_single(too_slow), comm);
-      if (too_slow) {
-        break;
       }
     }
     if (!conf.caliper_config.empty()) {
@@ -230,7 +217,7 @@ auto main(int argc, char* argv[]) -> int {
       SPDLOG_LOGGER_INFO(spdlog::get("root"), "min time: {}", min_time);
     }
     kamping::v2::bcast(kamping::v2::views::ref_single(mismatch), comm);
-    exit_code = mismatch ? 1 : (too_slow ? 3 : 0);
+    exit_code = mismatch ? 1 : 0;
   }
   return exit_code;
 }

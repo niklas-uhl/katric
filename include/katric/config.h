@@ -121,9 +121,10 @@ struct Config {
   Algorithm algorithm = Algorithm::katric;
   std::string kagen_option_string;
   std::size_t iterations = 1;
-  /// Stop after an iteration that took longer than this (seconds, the
-  /// maximum across ranks) and exit with 3: the run counts as a timeout. The
-  /// same per-iteration limit for every algorithm; 0 = no limit
+  /// End the run with exit code 3 as soon as an iteration has run longer than
+  /// this (seconds; checked while it runs, apps/iteration_watchdog.h): the run
+  /// counts as a timeout. The same per-iteration limit for every algorithm;
+  /// 0 = no limit
   double max_iteration_time = 0.0;
   bool verify = false;
   CostFunction primary_cost_function = CostFunction::IDPD;
