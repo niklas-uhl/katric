@@ -9,6 +9,8 @@
 // algorithm decides the steps and their order (katric/phases/).
 #pragma once
 
+#include <absl/container/flat_hash_map.h>
+#include <absl/container/flat_hash_set.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -379,11 +381,11 @@ public:
   /// The undirected graph of a rank's part of the input (KaGen's CSR: vertex
   /// range, xadj, adjncy in global ids), with ghosts. Collective (builds the
   /// partition table). Neighborhoods keep the input's order. The ghosts are the
-  /// cut edges' heads, sorted and unique (global-id order); each cut edge finds
-  /// its ghost by binary search. Memory besides the input and the result: one
-  /// id per cut edge, allocated once (the input is kept by the harness, so the
-  /// peak is ~16 B per edge plus 8 B per cut edge; collecting (head, position)
-  /// pairs with doubling took up to ~64 B per edge, which ran hyperlink2012 out
+  /// cut edges' heads, sorted and unique (global-id order), collected in a hash
+  /// set; each cut edge finds its ghost in a hash map. Memory besides the input
+  /// and the result: ~2 ids per distinct ghost plus the hash tables' slack (the
+  /// input is kept by the harness; collecting (head, position) pairs per cut
+  /// edge with doubling took up to ~64 B per edge, which ran hyperlink2012 out
   /// of memory at 6144 cores).
   static auto from_kagen(kagen::Graph const& input, kamping::v2::comm_view comm)
       -> Graph {
@@ -399,24 +401,28 @@ public:
     };
     std::vector<VertexId> ghost_ids;
     {
-      std::vector<VertexId> heads;
-      heads.reserve(static_cast<std::size_t>(
-          std::ranges::count_if(input.adjncy, is_cut)));
+      absl::flat_hash_set<VertexId> ghosts;
       for (auto const gid : input.adjncy) {
         if (is_cut(gid)) {
-          heads.push_back(static_cast<VertexId>(gid));
+          ghosts.insert(static_cast<VertexId>(gid));
         }
       }
-      std::ranges::sort(heads);
-      auto const end = std::ranges::unique(heads).begin();
-      ghost_ids.assign(heads.begin(), end);  // exact size; heads is freed
+      ghost_ids.assign(ghosts.begin(), ghosts.end());
     }
+    std::ranges::sort(ghost_ids);
+    absl::flat_hash_map<VertexId, VertexHandle> ghost_handles;
+    ghost_handles.reserve(ghost_ids.size());
     VertexNumbering numbering(std::move(local), std::move(ghost_ids));
+    for (std::size_t index = 0; index < numbering.num_ghosts(); ++index) {
+      auto const handle = numbering.ghost_handle(index);
+      ghost_handles.emplace(numbering.global_id(handle), handle);
+    }
     std::vector<VertexHandle> adjncy(input.adjncy.size());
     for (std::size_t position = 0; position < input.adjncy.size();
          ++position) {
+      auto const gid = static_cast<VertexId>(input.adjncy[position]);
       adjncy[position] =
-          numbering.handle(static_cast<VertexId>(input.adjncy[position]));
+          is_cut(gid) ? ghost_handles.at(gid) : numbering.handle(gid);
     }
     // copied: the input is only read (the harness reuses it for every
     // iteration), and KaGen's SInt need not be std::size_t (unsigned long long

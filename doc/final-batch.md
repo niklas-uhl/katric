@@ -214,6 +214,10 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   search): 366 MiB, whole run 457 MiB (~26.5 B per edge), counts unchanged, 89 ctests pass; costs 1.7 s instead of
   0.9 s for from_kagen here (+5 % of the run). Old + exact reserve only: 463 / 611 MiB, 0.9 s. hyperlink2012 at 6144
   then needs ~1 GB per rank plus MPI and the hub's rank (~3 GB): should fit
+- Then (user: "why not absl::flat_hash_set of the ghosts?"): ghosts collected in a flat_hash_set, sorted, cut edges
+  mapped via a flat_hash_map gid -> handle. Back to back on the same graph: from_kagen 0.20 s (binary search 1.5 s,
+  old 0.9 s), peak after input_graph 307 MiB (binary search 366), whole run 453 MiB. Memory scales with distinct
+  ghosts instead of cut edges; worst case (every cut edge a distinct ghost) ~2x the binary search's extra memory
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
