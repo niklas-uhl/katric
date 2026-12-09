@@ -288,6 +288,8 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   absorbed (median busy 2.4 -> 4.4 s incl. local), but nothing is gained while A sets the time. Flag stays, off. Rank
   454 sends 329 M elements in ~10.6 s (~31 M elements/s, ~250 MB/s): far below a link's bandwidth, with 3.5 M buffer
   stalls -> next question: is A bound by the queue's flow control / grid relay (config) or by its volume (algorithm)?
+  Suite `uk-queue` (user: yes): grid / direct / direct no flow control / grid 32 slots + 32 credits / grid 32 KiB /
+  direct 32 KiB + 32 slots
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

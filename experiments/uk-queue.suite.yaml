@@ -1,0 +1,49 @@
+# Is the heavy sender bound by the message queue or by its volume (doc/final-batch.md, 2026-12-09)? In uk-overlap
+# (uk-2007-05, 576 cores, b = 0.25, grid) rank 454 sets the run: 329 M elements sent in ~10.6 s (~31 M elements/s,
+# ~250 MB/s, far below a link) with 3.5 M buffer stalls. Queue settings only, overlap off: grid (the baseline, BriefKAsten
+# defaults: 4 KiB buffers, 8 request slots, 8 credit buffers), direct, direct without flow control (grid needs it),
+# grid with 32 request slots and 32 credit buffers, grid with 32 KiB buffers, direct with 32 KiB buffers and 32
+# request slots. Compare the global phase and the max of send_ns / buffer_stalls / parked_for_credit (the heavy
+# sender's) across configs in output/*.counters.json. If one setting speeds the sender up, the fix is the queue's;
+# if none does, its volume (volume term in IDPD or idea 1). One iteration.
+# Build: current chore/modernize. 1 job (6 runs, max 15 min):
+#   just run-supermuc-experiment uk-queue --cores 576 --input-filter uk-2007-05
+name: uk-queue
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: grid
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    no-flow-control: true
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: grid
+    request-slots: 32
+    credit-buffers: 32
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: grid
+    buffer-size: 32768
+  - contraction: false
+    primary-edge-weight: 0.25
+    iterations: 1
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
