@@ -9,14 +9,16 @@
 // algorithm decides the steps and their order (katric/phases/).
 #pragma once
 
-#include <absl/container/flat_hash_map.h>
-#include <absl/container/flat_hash_set.h>
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -381,12 +383,16 @@ public:
   /// The undirected graph of a rank's part of the input (KaGen's CSR: vertex
   /// range, xadj, adjncy in global ids), with ghosts. Collective (builds the
   /// partition table). Neighborhoods keep the input's order. The ghosts are the
-  /// cut edges' heads, sorted and unique (global-id order), collected in a hash
-  /// set; each cut edge finds its ghost in a hash map. Memory besides the input
-  /// and the result: ~2 ids per distinct ghost plus the hash tables' slack (the
-  /// input is kept by the harness; collecting (head, position) pairs per cut
-  /// edge with doubling took up to ~64 B per edge, which ran hyperlink2012 out
-  /// of memory at 6144 cores).
+  /// cut edges' heads, sorted and unique (global-id order). Each cut edge
+  /// becomes one 64-bit item (head, position in adjncy), and an LSD radix sort
+  /// by head (8-bit digits, stable) groups the cut edges by ghost; one scan of
+  /// the sorted items yields the ghosts and writes each cut edge's handle.
+  /// Memory besides the input and the result: 8 B per cut edge (the items;
+  /// the sort's second buffer is the result's adjncy, not yet written). The
+  /// time is linear in the cut edges whether their heads repeat (R-MAT) or
+  /// not (a hub rank: hash tables over ~95 M distinct ghosts took 36.7 s and
+  /// ~34 B per edge for hyperlink2012 at 12288 cores). Throws if a head's
+  /// global id and a position in adjncy do not fit in one 64-bit item.
   static auto from_kagen(kagen::Graph const& input, kamping::v2::comm_view comm)
       -> Graph {
     KASSERT(input.representation == kagen::GraphRepresentation::CSR);
@@ -399,30 +405,105 @@ public:
     auto const is_cut = [&](auto gid) -> bool {
       return !local.is_local_id(static_cast<VertexId>(gid));
     };
-    std::vector<VertexId> ghost_ids;
-    {
-      absl::flat_hash_set<VertexId> ghosts;
-      for (auto const gid : input.adjncy) {
+    std::size_t num_cut_edges = 0;
+    VertexId max_head = 0;
+    for (auto const gid : input.adjncy) {
+      if (is_cut(gid)) {
+        ++num_cut_edges;
+        max_head = std::max(max_head, static_cast<VertexId>(gid));
+      }
+    }
+    // an item: the head's global id above the position's bits
+    int const position_bits = std::bit_width(input.adjncy.size());
+    if (std::bit_width(max_head) + position_bits > 64) {
+      throw std::overflow_error(
+          "from_kagen: a cut edge's head and position do not fit in 64 bits");
+    }
+    std::uint64_t const position_mask = (std::uint64_t{1} << position_bits) - 1;
+    constexpr int digit_bits = 8;
+    constexpr std::size_t num_buckets = std::size_t{1} << digit_bits;
+    int const num_passes =
+        (std::bit_width(max_head) + digit_bits - 1) / digit_bits;
+    auto const digit = [&](std::uint64_t item, int pass) -> std::size_t {
+      return (item >> (position_bits + pass * digit_bits)) & (num_buckets - 1);
+    };
+    // the sort alternates between `items` and adjncy's first num_cut_edges
+    // entries (holding items as handle values until they are overwritten with
+    // the result) and ends in `items`
+    std::vector<std::uint64_t> items(num_cut_edges);
+    std::vector<VertexHandle> adjncy(input.adjncy.size());
+    std::span const scratch = std::span(adjncy).first(num_cut_edges);
+    // bucket sizes of every pass, counted while writing the items
+    std::vector<std::array<std::size_t, num_buckets>> bucket_sizes(
+        static_cast<std::size_t>(num_passes));
+    auto const write_items = [&](auto out) {
+      using Item = std::ranges::range_value_t<decltype(out)>;
+      std::size_t index = 0;
+      for (std::size_t position = 0; position < input.adjncy.size();
+           ++position) {
+        auto const gid = static_cast<VertexId>(input.adjncy[position]);
         if (is_cut(gid)) {
-          ghosts.insert(static_cast<VertexId>(gid));
+          std::uint64_t const item = gid << position_bits | position;
+          out[index++] = Item{item};
+          for (int pass = 0; pass < num_passes; ++pass) {
+            ++bucket_sizes[static_cast<std::size_t>(pass)][digit(item, pass)];
+          }
         }
       }
-      ghost_ids.assign(ghosts.begin(), ghosts.end());
+    };
+    auto const sort_pass = [&](auto in, auto out, int pass) {
+      using Item = std::ranges::range_value_t<decltype(out)>;
+      std::array<std::size_t, num_buckets> next{};
+      auto const& sizes = bucket_sizes[static_cast<std::size_t>(pass)];
+      std::exclusive_scan(sizes.begin(), sizes.end(), next.begin(),
+                          std::size_t{0});
+      for (auto const value : in) {
+        auto const item = static_cast<std::uint64_t>(value);
+        out[next[digit(item, pass)]++] = Item{item};
+      }
+    };
+    bool const odd = num_passes % 2 == 1;
+    if (odd) {
+      write_items(scratch);
+    } else {
+      write_items(std::span(items));
     }
-    std::ranges::sort(ghost_ids);
-    absl::flat_hash_map<VertexId, VertexHandle> ghost_handles;
-    ghost_handles.reserve(ghost_ids.size());
+    for (int pass = 0; pass < num_passes; ++pass) {
+      if ((pass % 2 == 1) == odd) {
+        sort_pass(std::span(items), scratch, pass);
+      } else {
+        sort_pass(scratch, std::span(items), pass);
+      }
+    }
+    // the ghosts: the distinct heads of the sorted items
+    auto const head = [&](std::size_t index) -> VertexId {
+      return items[index] >> position_bits;
+    };
+    std::size_t num_ghosts = 0;
+    for (std::size_t index = 0; index < num_cut_edges; ++index) {
+      num_ghosts += index == 0 || head(index) != head(index - 1) ? 1 : 0;
+    }
+    std::vector<VertexId> ghost_ids;
+    ghost_ids.reserve(num_ghosts);
+    for (std::size_t index = 0; index < num_cut_edges; ++index) {
+      if (index == 0 || head(index) != head(index - 1)) {
+        ghost_ids.push_back(head(index));
+      }
+    }
     VertexNumbering numbering(std::move(local), std::move(ghost_ids));
-    for (std::size_t index = 0; index < numbering.num_ghosts(); ++index) {
-      auto const handle = numbering.ghost_handle(index);
-      ghost_handles.emplace(numbering.global_id(handle), handle);
+    // every cut edge gets its ghost (by runs of equal heads), every other edge
+    // its local vertex
+    std::size_t ghost = 0;
+    for (std::size_t index = 0; index < num_cut_edges; ++index) {
+      ghost += index != 0 && head(index) != head(index - 1) ? 1 : 0;
+      adjncy[items[index] & position_mask] = numbering.ghost_handle(ghost);
     }
-    std::vector<VertexHandle> adjncy(input.adjncy.size());
-    for (std::size_t position = 0; position < input.adjncy.size();
-         ++position) {
+    items = {};
+    for (std::size_t position = 0; position < input.adjncy.size(); ++position) {
       auto const gid = static_cast<VertexId>(input.adjncy[position]);
-      adjncy[position] =
-          is_cut(gid) ? ghost_handles.at(gid) : numbering.handle(gid);
+      if (!is_cut(gid)) {
+        adjncy[position] = numbering.handle(gid);
+      }
     }
     // copied: the input is only read (the harness reuses it for every
     // iteration), and KaGen's SInt need not be std::size_t (unsigned long long
