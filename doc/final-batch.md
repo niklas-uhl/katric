@@ -323,6 +323,14 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   `--credit-unit-elements` for v0.5.0's unit; ctest ditric-credit-elements). 121 + 2 ctests pass. Local (rmat21, 4
   ranks): 16.1-16.7 s with the old settings vs 17.0-17.1 s with the new ones (laptop, not representative). Suite
   `uk-queue-split` separates buffer size and slots (KaCCv2 session's suggestion)
+- uk-queue-split (576, b = 0.25, overlap off, BriefKAsten #48; total / global / heavy sender's send_ns, s): direct 4 KiB
+  8 slots w 8 element credits 12.04 / 9.71 / 4.75; direct #48 defaults (4 KiB, 16, w 16 buffers) 12.06 / 9.74 / 4.77;
+  direct 4 KiB 32 slots 12.12 / 9.79 / 5.06; direct 32 KiB 16 slots 20.09 / 17.77 / 15.40; direct 32 KiB 32 slots
+  13.92 / 11.52 / 9.19; grid #48 defaults 13.03 / 10.71 / 8.68. Counts equal. On #48 slots and credit unit make no
+  difference with 4 KiB; 32 KiB buffers now hurt (send time 3x at 16 slots). The v0.5.0-like run is 12.0 s vs uk-queue's
+  direct v0.5.0 default 14.2 s (same settings, other pin: likely #45's drain fix or run-to-run variance ~5 %, single
+  runs). Direct 4 KiB on #48 = 12.0 s without overlap, the best so far (uk-queue's 32 KiB 32 slots on v0.5.0: 12.8).
+  Buffer size stays 4 KiB
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
