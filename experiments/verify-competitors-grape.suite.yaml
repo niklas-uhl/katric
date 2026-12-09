@@ -17,7 +17,9 @@ graphs:
   - import: verify-competitors
 config:
   - algorithm: katric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     iterations: 2
   - algorithm: grape
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     grape-global-count: [false, true]
     iterations: 2

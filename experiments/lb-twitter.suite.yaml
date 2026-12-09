@@ -15,6 +15,7 @@ graphs:
   - import: twitter
 config:
   - algorithm: katric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     contraction: false
     primary-cost-function: [none, N, IDPD]
     iterations: 1

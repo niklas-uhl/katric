@@ -340,8 +340,8 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
 - edge-weight-check 3072 (was in, overlooked): R-MAT 49.2 / 48.7 / 48.6 s, RHG 1.46 / 0.84 / 0.84 s for b = 0 / 0.25 /
   0.99; neither rebalances at 576 or 3072, so b has no effect there (RHG's 1.46 is run-to-run). With 576's twitter
   -47 % and uk -19 %: `--primary-edge-weight` default 0.25 (user, 2026-12-09); ctest ditric-cost-only keeps b = 0
-  covered. Older suites are not pinned to b = 0 (like the slot default change): reruns of IDPD suites that rebalance
-  would differ
+  covered. Older suites pinned to b = 0 (user): `primary-edge-weight: 0` in every config of the 22 suites whose cost
+  function can rebalance (not those with `none` only); the slot / credit default change (#48) is not pinned
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

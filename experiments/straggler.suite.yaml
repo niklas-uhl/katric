@@ -47,6 +47,7 @@ graphs:
     scale_weak: true
 config:
   - primary-cost-function: IDPD
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     rebalance-threshold: 1
     rebalance-precheck: none
@@ -62,6 +63,7 @@ config:
       KATRIC_RESOURCE_COUNTERS: 1
       CALI_RECORDER_FILENAME: straggler-perrank/idpd/rank-%mpi.rank%.cali
   - primary-cost-function: none
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     message-trimming: true
     communication-policy: direct
@@ -74,6 +76,7 @@ config:
       CALI_RECORDER_FILENAME: straggler-perrank/none/rank-%mpi.rank%.cali
   # appended 2026-11-23: the allocator variants (see above)
   - primary-cost-function: none
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     message-trimming: true
     communication-policy: direct
@@ -86,6 +89,7 @@ config:
       CALI_RECORDER_FILENAME: straggler-perrank/none-hugetlb/rank-%mpi.rank%.cali
       GLIBC_TUNABLES: glibc.malloc.hugetlb=1
   - primary-cost-function: none
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     message-trimming: true
     communication-policy: direct
@@ -98,6 +102,7 @@ config:
       CALI_RECORDER_FILENAME: straggler-perrank/none-mmap-1m/rank-%mpi.rank%.cali
       MALLOC_MMAP_THRESHOLD_: 1048576
   - primary-cost-function: none
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     message-trimming: true
     communication-policy: direct

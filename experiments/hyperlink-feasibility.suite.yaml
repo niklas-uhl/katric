@@ -15,5 +15,6 @@ graphs:
   - import: web-large
 config:
   - contraction: [false, true]
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: grid
     iterations: 1

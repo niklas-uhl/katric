@@ -25,6 +25,7 @@ graphs:
     scale_weak: true
 config:
   - primary-cost-function: none
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     message-trimming: true
     communication-policy: direct
@@ -33,6 +34,7 @@ config:
     intersection-method: merge
     iterations: 3
   - primary-cost-function: IDPD
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     rebalance-threshold: 1
     message-trimming: true
@@ -42,6 +44,7 @@ config:
     intersection-method: merge
     iterations: 3
   - primary-cost-function: [IDPD, IDD]
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     rebalance-threshold: 1.5
     message-trimming: true

@@ -22,21 +22,29 @@ graphs:
   - import: verify-competitors
 config:
   - algorithm: katric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     iterations: 2
   - algorithm: tric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     tric-variant: [plain, buffered, hash2, inrecv]
     iterations: 2
   - algorithm: xxtric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     iterations: 2
   - algorithm: xxtric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     xxtric-buffer-size: 8000
     iterations: 2
   - algorithm: havoqgt
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     iterations: 2
   - algorithm: lcc
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     iterations: 2
   - algorithm: tripoll
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     tripoll-routing: [none, nlnr]
     iterations: 2
   - algorithm: tom2d
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     iterations: 2

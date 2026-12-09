@@ -17,4 +17,5 @@ graphs:
   - import: competitors-first-look
 config:
   - algorithm: grape
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     grape-global-count: [false, true]

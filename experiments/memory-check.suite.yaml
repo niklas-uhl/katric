@@ -14,6 +14,7 @@ graphs:
   - import: edge-weight-check
 config:
   - contraction: false
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: grid
     log-memory: true
     iterations: 1

@@ -22,6 +22,7 @@ graphs:
     scale_weak: true
 config:
   - primary-cost-function: [IDPD, IDD]
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     rebalance-threshold: 1.5
     message-trimming: true

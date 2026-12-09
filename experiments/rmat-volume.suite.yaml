@@ -28,6 +28,7 @@ graphs:
     scale_weak: true
 config:
   - communication-policy: direct
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     message-queue: legacy
     threshold: local-nodes
     degree-exchange: dense

@@ -29,24 +29,33 @@ graphs:
   - import: competitors-second-look
 config:
   - algorithm: katric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     contraction: [false, true]
   - algorithm: tric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     tric-variant: plain
   - algorithm: tric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     tric-variant: buffered
     tric-buffer-size: 8000
     tric-sparse-ranges: true
   - algorithm: tric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     tric-variant: hash2
     tric-buffer-size: [8000, 2097152]
     tric-sparse-ranges: true
   - algorithm: xxtric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     xxtric-buffer-size: 8000
     xxtric-sparse-ranges: true
   - algorithm: havoqgt
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
   - algorithm: lcc
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     lcc-trim-memory: true
   - algorithm: tripoll
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     tripoll-variant: push-pull
     tripoll-routing: [none, nlnr]
   - algorithm: tom2d
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09

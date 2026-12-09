@@ -16,6 +16,7 @@ graphs:
     scale_weak: true
 config:
   - message-queue: briefkasten
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: direct
     buffer-size: 4096
     request-slots: [8, 32]

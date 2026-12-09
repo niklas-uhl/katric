@@ -19,6 +19,7 @@ graphs:
     scale_weak: true
 config:
   - message-queue: legacy
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: [direct, grid]
     threshold: local-nodes
     message-trimming: true
@@ -26,6 +27,7 @@ config:
     intersection-method: merge
     iterations: 3
   - message-queue: briefkasten
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: [direct, grid]
     buffer-size: [4096, 16384, 65536]
     poll-skip: 1
@@ -34,6 +36,7 @@ config:
     intersection-method: merge
     iterations: 3
   - message-queue: briefkasten
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: [direct, grid]
     buffer-size: 16384
     poll-skip: 100

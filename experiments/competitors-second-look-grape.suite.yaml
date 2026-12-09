@@ -15,5 +15,7 @@ graphs:
   - import: competitors-second-look
 config:
   - algorithm: katric
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
   - algorithm: grape
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     grape-local-vertex-map: [false, true]

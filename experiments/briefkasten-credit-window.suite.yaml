@@ -34,6 +34,7 @@ graphs:
     scale_weak: true
 config:
   - message-queue: briefkasten
+    primary-edge-weight: 0  # default 0.25 since 2026-12-09
     communication-policy: grid
     buffer-size: 4096
     credit-buffers: [2, 4, 8]
