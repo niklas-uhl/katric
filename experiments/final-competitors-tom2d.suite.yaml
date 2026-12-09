@@ -1,21 +1,20 @@
 # Tom2D in the final batch (notes/final-batch.md, 2026-12-09): defaults. It needs a square rank count, so it runs on
-# the same nodes as the others at 48 x 2^k cores with the largest square that fits (user, 2026-12-09): 361 = 19^2
-# (384), 729 = 27^2 (768), 1521 = 39^2 (1536), 3025 = 55^2 (3072), 6084 = 78^2 (6144, 127 nodes); below 384 the
-# loss is too large (36 of 48, 81 of 96). Plus the exact squares on full nodes, 144 = 12^2, 576 = 24^2, 2304 = 48^2.
-# KaTric runs at every one of these rank counts too: the count control (KaGen's graph depends on the rank count) and
-# exact pairs at 144 / 576 / 2304.
+# the same nodes as the others at 48 x 2^k cores with the largest square that fits (user, 2026-12-09; kaval's
+# node-size-pow2-sqr): 361 = 19^2 (384), 729 = 27^2 (768), 1521 = 39^2 (1536), 3025 = 55^2 (3072), 6084 = 78^2 (6144,
+# 127 nodes); below 384 the loss is too large (36 of 48, 81 of 96). KaTric runs at the same rank counts as the count
+# control (KaGen's graph depends on the rank count).
 # 5 iterations with --max-iteration-time 600 (the same rule as KaTric's final suites): the first is warm-up and not
 # reported; a run with an iteration over 600 s stops there and counts as a timeout (exit 3). Per-run limit 1h
 # (input + 5 x 600 s; only catches hangs). Inputs: final-weak, final-real-world and final-graph500 instances.
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors (one binary with
 # KaTric's final suites, BriefKAsten v0.6.0). Counts: against KaTric's at the same rank count
 # (`uv run --group eval eval/katric_eval.py --counts <dirs>`).
-#   just run-supermuc-experiment final-competitors-tom2d --cores 144 361 576 729 1521 2304 3025 6084
+#   just run-supermuc-experiment final-competitors-tom2d --min-cores 300 --max-cores 6144
 name: final-competitors-tom2d
 executable: apps/katric
 output_path_option_name: caliper-output
 threads_option_name: num-threads
-ncores: node-size-pow2
+ncores: node-size-pow2-sqr
 threads_per_rank: [1]
 time_limit: 1h
 graphs:

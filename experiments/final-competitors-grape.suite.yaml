@@ -8,7 +8,7 @@
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors (one binary with
 # KaTric's final suites, BriefKAsten v0.6.0). Counts: against KaTric's at the same rank count
 # (`uv run --group eval eval/katric_eval.py --counts <dirs>`).
-#   just run-supermuc-experiment final-competitors-grape --cores node-size-pow2 --min-cores 48 --max-cores 6144
+#   just run-supermuc-experiment final-competitors-grape --max-cores 6144
 name: final-competitors-grape
 executable: apps/katric
 output_path_option_name: caliper-output

@@ -13,7 +13,7 @@
 # (`uv run --group eval eval/katric_eval.py --counts <dirs>`).
 # Cheapest stepwise: enqueue one core count at a time and leave out (--config-index / --input-filter) what failed
 # at the one before.
-#   just run-supermuc-experiment final-competitors --cores node-size-pow2 --min-cores 48 --max-cores 6144
+#   just run-supermuc-experiment final-competitors --max-cores 6144
 name: final-competitors
 executable: apps/katric
 output_path_option_name: caliper-output
