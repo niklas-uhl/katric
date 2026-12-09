@@ -246,6 +246,16 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   algorithmic work while BriefKAsten details are settled; memory is enough at 12288 = the papers' 256 nodes): suite
   `uk-volume` (576, per-rank Caliper, b = 0 / 0.25) to confirm the slowest rank is the heaviest sender, then volume
   term in IDPD vs idea 1 on uk-2007-05 at 576; in parallel the hub rank's from_kagen (37 s on hyperlink, radix sort)
+- uk-volume (576, per rank; b = 0 / 0.25: 16.7 / 14.1 s, counts equal): hypothesis only half right. Busy time in the
+  global phase (global_phase - termination) median 2.0 s, max 9.6 / 9.2 s; correlation with send volume 0.25 / 0.32,
+  with send_ns 0.80 / 0.74, handle_ns 0.52 / 0.56. Two kinds of slow ranks, about equally slow:
+  (A) heavy senders (b0 rank 444: send volume 602 M vs median 4.4 M, 856 k messages, 30.7 M cut out-edges vs 0.5 M,
+  818 k vertices; b0.25 rank 454: 329 M): send_ns 8-9 s, cheap per element (0.014-0.03 s per M);
+  (B) ranks holding few (~250-1200) vertices of out-degree ~2800-3700 (b0 500/503/507/287/288, b0.25 220/240/322):
+  median-sized volume, but handle_ns 3-8 s (median 0.7-1.3) and send_ns 3-6 s at 0.8 s per M with 2-5x the
+  median buffer stalls. (B) points at the merge intersection against long local out-neighborhoods (cost ~ |N+(u)|
+  per received message), (A) at a send-volume / cut-out-edge term. Fixing only one cuts the max busy little.
+  Global phase ~13 s vs max busy 9.6 s: ~3.5 s of termination for everyone
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
