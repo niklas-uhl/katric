@@ -264,7 +264,15 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   each other; their send_ns per element is 10x the heavy sender's with 3-5x the median buffer stalls, i.e. they
   likely stall on each other's credits while each is busy handling. Open: is their IDPD cost after the rebalancing
   high (load balancing can't split it) or low (IDPD mispredicts)? No counter for the cost after rebalancing or for
-  the global phase's intersection work (wedge checks are counted in the local phase only)
+  the global phase's intersection work. CORRECTION: the global phase does count wedge_checks and
+  intersection_size_global (my script did not print them). With them (merge run): the B ranks merge 1.9-2.3 G
+  elements in the global phase (median 0.42 G) at a normal 2.5-3.5 ns per element (median 2.3), but only 0.1-0.25 G
+  in the local phase (median 1.0 G). Intersection work max/avg: local 2.6, global 2.9, local + global 1.45 (b0: 2.25 /
+  2.31 / 1.15) -> IDPD balances the sum, the phases split it unevenly, and the phases run one after the other.
+  max(local) + max(busy) = 13.7 s vs max(local + busy) = 10.7 s (b0: 14.2 vs 11.8) of a 13.4 s run: overlapping the
+  local phase with the global phase would save ~3 s. What remains is the heavy sender (rank 454: 9.1 s of sending,
+  329 M elements) and ~2 s of termination. No new counters needed (the cost after rebalancing ~ local + global
+  intersection elements, both measured)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
