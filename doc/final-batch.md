@@ -256,6 +256,15 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   median buffer stalls. (B) points at the merge intersection against long local out-neighborhoods (cost ~ |N+(u)|
   per received message), (A) at a send-volume / cut-out-edge term. Fixing only one cuts the max busy little.
   Global phase ~13 s vs max busy 9.6 s: ~3.5 s of termination for everyone
+- uk-intersection (576, b = 0.25, per rank): merge 13.4 s, hybrid 15.2 s, counts equal. Hypothesis for (B) REFUTED:
+  under hybrid the B ranks (220, 224, 226, 239, 240, ...) stay on top, handle_ns 4.4-5.5 s as under merge (merge run
+  reproduces uk-volume b0.25: busy max 9.21 rank 454). Likely why: their received neighborhoods average ~1200 elements
+  (10-21 M volume in 9-14 k messages) against local out-neighborhoods of ~3000, so hybrid's rule picks merge anyway.
+  The B ranks are consecutive (220-248, 320-322): a dense host region whose ranks exchange large neighborhoods with
+  each other; their send_ns per element is 10x the heavy sender's with 3-5x the median buffer stalls, i.e. they
+  likely stall on each other's credits while each is busy handling. Open: is their IDPD cost after the rebalancing
+  high (load balancing can't split it) or low (IDPD mispredicts)? No counter for the cost after rebalancing or for
+  the global phase's intersection work (wedge checks are counted in the local phase only)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
