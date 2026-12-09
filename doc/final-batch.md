@@ -281,6 +281,13 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   elements let the senders stall (buffer stalls +40-270 %, 23-33 s vs 19-21 s); every 64-256 elements: stalls as
   without, termination wait 3.0-3.5 -> 1.0-1.2 s, total +3-5 % (a balanced run has nothing to gain). 113 ctests (new:
   ditric-overlap, cetric-overlap (grid), ditric-legacy-overlap). Suite `uk-overlap` (off / on256 / on64, per rank)
+- uk-overlap (576, b = 0.25): off 15.3 s, on256 16.5 s, on64 16.6 s, counts equal -> overlap does NOT pay here. The
+  critical path is the heavy sender (rank 454): off local 1.3 s + global 10.8 s (send 10.6 s), on256 global 13.4 s
+  (send 11.8 s, local 1.4 s inside): its local work is not hidden, and its sends get slower while the receivers are in
+  their local phase (parked for credit 3.4 k -> 13.4 k, buffer stalls 3.5 M -> 4.3 M). The B ranks' handling is
+  absorbed (median busy 2.4 -> 4.4 s incl. local), but nothing is gained while A sets the time. Flag stays, off. Rank
+  454 sends 329 M elements in ~10.6 s (~31 M elements/s, ~250 MB/s): far below a link's bandwidth, with 3.5 M buffer
+  stalls -> next question: is A bound by the queue's flow control / grid relay (config) or by its volume (algorithm)?
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
