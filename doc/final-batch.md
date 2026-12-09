@@ -333,6 +333,10 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   Buffer size stays 4 KiB
 - Suite `queue-check` (user: yes): direct / direct + overlap / grid on #48 defaults, b = 0.25, R-MAT, RHG, twitter,
   uk-2007-05 at 576 and 3072
+- queue-check 576 (direct / direct + overlap / grid, total s): R-MAT 11.73 / 11.80 / 14.22; RHG 0.35 / 0.33 / 0.32
+  (too small to separate); twitter 22.83 / 23.39 / 23.84; uk-2007-05 12.11 / 11.27 / 13.09. Direct ahead of the grid
+  everywhere (R-MAT 18 %, uk 7 %, twitter 4 %), as expected at small scale (user: the grid should only help at scale,
+  so 576 does not decide the default). Overlap: -7 % on uk (phase split), +0.6 % R-MAT, +2.5 % twitter
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
