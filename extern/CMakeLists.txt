@@ -167,13 +167,14 @@ FetchContent_Declare(
 # drop shells, credit budget, delivery window, feeder first, grant divisor) are not in it.
 # Since 2026-12-09 (user: continue on the newest branch while KaCCv2's confirmation run is pending): the head of the
 # stack #45 <- #46 <- #47 <- #48 on v0.5.0: the termination drain polls before its snapshot (#45), complete_all_sends
-# (#46, off; not used), credit_unit (#47) and the defaults buffer credits, window 16, 16 request slots (#48). Re-pin to
-# the release once it is tagged.
+# (#46, off; not used), credit_unit (#47) and the defaults buffer credits, window 16, 16 request slots (#48).
+# v0.6.0 (2026-12-09) is that stack squash-merged: the same behaviour as its head 2acf82a, which the 576 / 3072 results
+# of 2026-12-09 ran on (only renames, e.g. flow_control_window_credits, and comments differ).
 set(BRIEFKASTEN_USE_CXX23 ON)
 FetchContent_Declare(
   BriefKAsten
   GIT_REPOSITORY https://github.com/niklas-uhl/BriefKAsten
-  GIT_TAG 2acf82a10d2a62b39f9e309e258078297f5d8274 # feat/buffer-credit-defaults (PR #48, unreleased)
+  GIT_TAG fcf884069aeaf88f61f5480b5c270025f584c41a # v0.6.0
   SYSTEM)
 
 # katric's own kassert instance (kassert::kassert, used by no other dependency). Its default level applies to every target
