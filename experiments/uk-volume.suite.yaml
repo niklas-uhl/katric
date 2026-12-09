@@ -1,0 +1,40 @@
+# Is the global phase on web graphs bound by one rank's send volume (doc/final-batch.md, 2026-12-09)? The busiest
+# rank's global-phase send volume vs the average: uk-2007-05 at 576 cores 66x (b = 0.25) / 106x (b = 0), hyperlink2012
+# at 12288 177x (global phase 231 of 390 s, nearly all termination wait), while wedge checks stay at 3-4x; twitter only
+# 4-6x (wedge-bound instead). Hypothesis: web graphs number pages by host, so hub pages sit together on few ranks and
+# each pushes its out-neighborhood to many ranks; IDPD has no send-volume term.
+#
+# Caliper's recorder writes one profile per rank to uk-volume-perrank/<config>/rank-<rank>.cali (relative to the
+# directory the job was submitted from), keyed on counter.name, so the counters are per rank. Read with
+#   uv run --group eval eval/perrank.py <dir> --counters --top 10 total/global_phase total/preprocessing
+# Question: is the slowest rank in the global phase (its handling and sending, not its termination wait) the heaviest
+# sender, and does it hold more out-edges, more cut out-edges, or out-edges reaching more ranks? That decides between
+# a send-volume term in the cost function and computing at the tail (idea 1). DiTriC, grid (as hyperlink-memory),
+# current defaults otherwise, b = 0 and 0.25. One iteration.
+# Build: current chore/modernize. 1 job (2 runs, max 10 min):
+#   just run-supermuc-experiment uk-volume --cores 576 --input-filter uk-2007-05
+name: uk-volume
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-volume-perrank/b0/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0.25
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-volume-perrank/b025/rank-%mpi.rank%.cali

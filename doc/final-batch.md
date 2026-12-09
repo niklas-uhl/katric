@@ -240,6 +240,12 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   everywhere, matches ours): HavoqGT (Pearce 2017) 808.7 s, needs >= 64 nodes; TriPoll 456.7 s "end-to-end" at 6144
   ranks (Table 2; Tom2D and TriC: N/A). Ours: 389.9 s at 256 SuperMUC nodes (12288 ranks), DiTriC config, without the
   86 s ParHIP read; 231 s of it is one rank's global-phase straggle
+- Global-phase send volume, busiest rank / avg (existing runs): twitter 576 b = 0 / 0.25 / 0.99: 6.0 / 4.2 / 3.1x
+  (wedge checks 9.5 / 8.1 / 15.2x); uk-2007-05 576: 106 / 66 / 20x (wedges 2.9 / 3.6 / 14.4x); hyperlink2012 12288
+  b = 0.25: 177x (wedges 4.3x). Web graphs are send-bound on one rank, twitter wedge-bound. Next (user, 2026-12-09:
+  algorithmic work while BriefKAsten details are settled; memory is enough at 12288 = the papers' 256 nodes): suite
+  `uk-volume` (576, per-rank Caliper, b = 0 / 0.25) to confirm the slowest rank is the heaviest sender, then volume
+  term in IDPD vs idea 1 on uk-2007-05 at 576; in parallel the hub rank's from_kagen (37 s on hyperlink, radix sort)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
