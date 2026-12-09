@@ -1,10 +1,13 @@
 # Where does hyperlink2012 run out of memory (doc/final-batch.md, 2026-12-08)? hyperlink-feasibility and
-# hyperlink-no-lb were killed at 6144 cores right after KaGen's input. --log-memory logs the peak RSS (max, avg, rank
-# of the max) after the input and each phase, so the last line before a kill names the phase. Estimate (45-60 B per
-# directed input edge from twitter / uk-2007-05): 6144 needs 1.6-2.2 GB per rank (killed), 12288 0.8-1.1 GB plus the
-# hub's rank (~95 M edges). DiTriC, grid, one iteration.
-# Build: needs the binary with --log-memory. Two jobs (1 run of up to 20 min each):
-#   just run-supermuc-experiment hyperlink-memory --cores 6144 12288 --max-cores 12288   (kaval's default cap is 8000)
+# hyperlink-no-lb were killed at 6144 cores right after KaGen's input, in from_kagen (fixed: hash-set ghosts, 13d3501).
+# --log-memory logs the peak RSS (max, avg, rank of the max) after the input and each phase, so the last line before a
+# kill names the phase. memory-check (576 cores, 2026-12-09): whole run 37 B per edge on uk-2007-05, 62 B on twitter
+# (above ~85 MiB per rank of MPI etc.), peak in primary_load_balancing at 3-4.6x the average (IDPD's edge imbalance).
+# At 6144 (36.5 M edges per rank) the average rank needs ~1.4 GB (uk's rate) to 2.3 GB (twitter's) of 1.9 GB; the
+# hub's rank holds > 95 M edges. --primary-edge-weight 0.25 caps a rank at ~4x the average edges. DiTriC, grid, one
+# iteration. If 6144 is killed: --cores 12288 --max-cores 12288 (kaval's default cap is 8000).
+# Build: the binary with the hash-set from_kagen. 1 job (1 run of up to 20 min):
+#   just run-supermuc-experiment hyperlink-memory --cores 6144
 name: hyperlink-memory
 executable: apps/katric
 output_path_option_name: caliper-output
@@ -16,5 +19,6 @@ graphs:
 config:
   - contraction: false
     communication-policy: grid
+    primary-edge-weight: 0.25
     log-memory: true
     iterations: 1

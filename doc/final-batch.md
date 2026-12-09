@@ -221,6 +221,11 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   the binary search's peak, which only matters when nearly every cut edge has its own ghost
 - Next: rebuild, suite `memory-check` (twitter, uk-2007-05 at 576, `--log-memory`, hyperlink-memory's config) for the
   bytes per edge on the cluster; at about 30 B or less run `hyperlink-memory --cores 6144` only, else 12288
+- memory-check, 576 cores (avg / max MiB per rank; avg edges per rank): twitter (4.2 M) after input_graph 200 / 362,
+  whole run 333 / 1524 (rank 3), 48.5 s; uk-2007-05 (11.5 M) 266 / 308, whole run 495 / 1474 (rank 444), 19.0 s. Counts
+  as before. Graph construction no longer the peak; the max jumps in primary_load_balancing (IDPD's edge imbalance).
+  Whole run above ~85 MiB of MPI etc.: 37 B per edge (uk), 62 B (twitter). Recommended 12288 with b = 0.25; user: try
+  6144 first. `hyperlink-memory` now b = 0.25, 6144 only
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
