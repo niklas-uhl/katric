@@ -33,11 +33,14 @@ public:
         return;
       }
       if (report) {
-        std::fprintf(stderr,
+        // stdout, not stderr: the job's stdout log is split per run (kaval's
+        // Starting / Finished markers), which is where run_status looks; the
+        // other ranks only show up there as killed by Hydra
+        std::fprintf(stdout,
                      "iteration %zu/%zu exceeds --max-iteration-time %g s, "
                      "stopping\n",
                      iteration + 1, iterations, limit_seconds);
-        std::fflush(stderr);
+        std::fflush(stdout);
       }
       std::_Exit(3);
     });
