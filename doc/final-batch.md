@@ -297,6 +297,13 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   halves its send time (10.6 -> 5.3 s); on the grid no setting helps. But the global phase only drops 12.9 -> 10.5 s:
   with the sender at 5.3 s other ranks set it (likely the B ranks' handling, 5-8 s) -> the overlap may pay now.
   BriefKAsten defaults (4 KiB, 8 slots) are the user's area (being settled)
+- uk-overlap-direct (576, direct, 32 KiB, 32 slots, b = 0.25): off 12.9 s, on 11.9 s (-8 %), counts equal. Off: the
+  local phase (max 5.9 s, avg 2.1) delays the late ranks' sends; busy in the global phase median 0.3 s, max 5.8 s,
+  global phase 10.6 s mostly termination wait. On: global phase 9.6 s, busy (incl. local) median 3.6, max 9.3 s (2.6x
+  the median). Now set by ranks with local work AND sending / handling: 488 (local 4.1, send 3.0, handle 2.1), 483
+  (4.1 / 2.6 / 2.1), 337 (local 6.2 incl. handling, handle 2.5), 540 (local 8.1 incl. 6.2 s handling). Remaining
+  lever: balance local + handling + sending together (IDPD has no send term), plus ~3.5 s outside the two phases
+  (load balancing 1.6, preprocessing 1.2, input_graph 0.4)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
