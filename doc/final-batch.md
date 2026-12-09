@@ -217,7 +217,8 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
 - Then (user: "why not absl::flat_hash_set of the ghosts?"): ghosts collected in a flat_hash_set, sorted, cut edges
   mapped via a flat_hash_map gid -> handle. Back to back on the same graph: from_kagen 0.20 s (binary search 1.5 s,
   old 0.9 s), peak after input_graph 307 MiB (binary search 366), whole run 453 MiB. Memory scales with distinct
-  ghosts instead of cut edges; worst case (every cut edge a distinct ghost) ~2x the binary search's extra memory
+  ghosts instead of cut edges; the map adds 19-39 B per distinct ghost (17 B slots, load 7/16 to 7/8) on top of
+  the binary search's peak, which only matters when nearly every cut edge has its own ghost
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
