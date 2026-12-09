@@ -61,6 +61,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
       ->required();
 
   app.add_option("--iterations", conf.iterations);
+  app.add_option("--max-iteration-time", conf.max_iteration_time,
+                 "Stop after an iteration slower than this many seconds "
+                 "(max across ranks) and exit with 3, a timeout; 0 = no limit")
+      ->check(CLI::NonNegativeNumber)
+      ->capture_default_str();
   app.add_flag("--verify", conf.verify,
                "Check the triangle count of every iteration against a "
                "sequential count on the graph gathered to rank 0 "

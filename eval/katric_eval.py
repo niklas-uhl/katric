@@ -353,7 +353,7 @@ def _status(lines):
         if m := re.match(r"\[LOG\] Finished \S+ in ([\d.]+) seconds", line):
             wall = float(m[1])
     text = "\n".join(lines)
-    if "I_MPI_JOB_TIMEOUT" in text:
+    if "I_MPI_JOB_TIMEOUT" in text or "exceeds --max-iteration-time" in text:
         return "timeout", wall
     if m := re.search(r"KILLED BY SIGNAL: (\d+)", text):
         return {"9": "killed (out of memory?)", "6": "aborted", "11": "segfault"}.get(m[1], f"signal {m[1]}"), wall
@@ -367,7 +367,7 @@ def _status(lines):
 
 def run_status(*dirs):
     """One row per run that a job file of these kaval experiment directories lists: `status` from the job logs (ok,
-    timeout = the per-run limit `limit` in seconds, killed (out of memory?) = SIGKILL, aborted = SIGABRT e.g.
+    timeout = the per-run limit `limit` in seconds or --max-iteration-time, killed (out of memory?) = SIGKILL, aborted = SIGABRT e.g.
     bad_alloc, segfault, unfinished = no end in the log (job wall time, or still running when pulled), error = ended
     without its last iteration, not started = in no log), `wall` (seconds, start-up included). Failed runs have no
     profile, so this is where they show up. Packed jobs keep job files and logs in the pack's directory

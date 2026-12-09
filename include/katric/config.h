@@ -121,6 +121,10 @@ struct Config {
   Algorithm algorithm = Algorithm::katric;
   std::string kagen_option_string;
   std::size_t iterations = 1;
+  /// Stop after an iteration that took longer than this (seconds, the
+  /// maximum across ranks) and exit with 3: the run counts as a timeout. The
+  /// same per-iteration limit for every algorithm; 0 = no limit
+  double max_iteration_time = 0.0;
   bool verify = false;
   CostFunction primary_cost_function = CostFunction::IDPD;
   /// The primary load balancing redistributes only if the cost's max over the
