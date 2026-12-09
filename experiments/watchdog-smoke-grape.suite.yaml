@@ -1,0 +1,23 @@
+# GRAPE in watchdog-smoke (see there): 1 rank per node with 48 threads, limit 0.01 s and 600 s; KaTric at the same
+# rank count as its count control.
+name: watchdog-smoke-grape
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: grape-threads
+ncores: node-size-pow2
+threads_per_rank: [48]
+time_limit: 3m
+graphs:
+  - generator: kagen
+    type: rgg2d
+    N: 14
+    M: 18
+    seed: 28475421
+    scale_weak: true
+config:
+  - algorithm: grape
+    iterations: 2
+    max-iteration-time: [0.01, 600]
+  - algorithm: katric
+    iterations: 2
+    max-iteration-time: 600
