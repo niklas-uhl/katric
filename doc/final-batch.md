@@ -226,6 +226,16 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   as before. Graph construction no longer the peak; the max jumps in primary_load_balancing (IDPD's edge imbalance).
   Whole run above ~85 MiB of MPI etc.: 37 B per edge (uk), 62 B (twitter). Recommended 12288 with b = 0.25; user: try
   6144 first. `hyperlink-memory` now b = 0.25, 6144 only
+- hyperlink-memory (b = 0.25; avg / max MiB per rank): 6144 killed (77 s) after the line "after input_graph" (742 /
+  4703), i.e. in primary_load_balancing. 12288 ran through: 389.9 s, 9,648,842,110,027 triangles; input 947 (max) ->
+  input_graph 423 / 4709 (rank 11950) -> load balancing 813 / 5112 (rank 12050), flat afterwards. Load balancing
+  doubles the average (old graph, new graph and buffers at once): at 6144 ~1.5 GB per rank plus the hub ranks.
+  Hub rank (111 M edges, 97.6 M cut, max degree 95 M): from_kagen 36.7 s (avg 0.66) and ~34 B per edge, the hash
+  set / map's worst case (nearly every cut edge its own ghost). Times (max): input 86 s (outside total), input_graph
+  36.7, primary_load_balancing 82.4 (cost function communication 42.4), preprocessing 15.6, local_phase 21.6
+  (avg 2.1), global_phase 231.3, all of it termination (avg 224.5): one rank sends 23.8 G of the global phase's
+  1646 G volume (avg 134 M, 177x) and 4.6 M messages (avg 146 k); out-edges after load balancing max 61.5 M vs
+  avg 9.1 M (6.7x)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
