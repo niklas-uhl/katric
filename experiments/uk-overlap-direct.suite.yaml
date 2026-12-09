@@ -1,0 +1,39 @@
+# Does the overlap pay once the heavy sender is no longer the critical path (doc/final-batch.md, 2026-12-09)? uk-overlap
+# (grid): no, the heavy sender (rank 454) set the time. uk-queue: direct with 32 KiB buffers and 32 request slots
+# halves its send time (10.6 -> 5.3 s), but the global phase only drops 12.9 -> 10.5 s, likely set by the dense ranks'
+# handling (5-8 s), which the overlap absorbs. Those queue settings, b = 0.25, --overlap-local-phase off vs on (poll
+# every 256 elements); per-rank Caliper. Read with
+#   uv run --group eval python eval/perrank_busy.py uk-overlap-direct-perrank/<off|on>
+# One iteration.
+# Build: current chore/modernize. 1 job (2 runs, max 10 min):
+#   just run-supermuc-experiment uk-overlap-direct --cores 576 --input-filter uk-2007-05
+name: uk-overlap-direct
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+    primary-edge-weight: 0.25
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-overlap-direct-perrank/off/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-overlap-direct-perrank/on/rank-%mpi.rank%.cali
