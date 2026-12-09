@@ -143,7 +143,7 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "local vertices), the global phase sends only the cut edges. "
                "Without: DiTriC");
   add_enum_option(app, "--algorithm", conf.algorithm)
-      ->description("katric, or a competitor (doc/competitors.md; each needs "
+      ->description("katric, or a competitor (each needs "
                     "its CMake option KATRIC_COMPETITOR_<NAME>)");
 
   add_enum_option(app, "--tric-variant", conf.tric_variant)
@@ -308,7 +308,7 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   }
   // BriefKAsten's grid proxies forward from inside the receive handler and
   // block for a send slot; without credit-based flow control two proxies can
-  // wait for each other (doc/briefkasten-migration.md, step 5)
+  // wait for each other (notes/briefkasten-migration.md, step 5)
   if (conf.message_queue == katric::MessageQueue::briefkasten &&
       conf.communication_policy == katric::CommunicationPolicy::grid &&
       !conf.flow_control) {
@@ -328,7 +328,7 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
     // --edge-partitioning, --task-pool-type, --task-priorities,
     // --*-degree-of-parallelism) stay accepted so that the paper configurations
     // parse, and come back into use when it is re-ported
-    // (doc/refactoring-plan.md)
+    // (notes/refactoring-plan.md)
     if (comm.rank() == 0) {
       std::cerr << "--num-threads > 1 is not supported: the hybrid (MPI + TBB) "
                    "path is being re-ported\n";

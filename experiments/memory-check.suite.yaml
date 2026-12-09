@@ -1,4 +1,4 @@
-# Calibrates hyperlink-memory (doc/final-batch.md, 2026-12-09): peak RSS per directed input edge on the cluster with
+# Calibrates hyperlink-memory (notes/final-batch.md, 2026-12-09): peak RSS per directed input edge on the cluster with
 # the hash-set from_kagen (13d3501; locally 4 ranks: ~26.5 B per edge for the whole run, 307 MiB of 453 MiB after the
 # graph construction). At about 30 B per edge or less, hyperlink2012 fits at 6144 cores; clearly more: go to 12288.
 # Same config as hyperlink-memory; the two large real-world graphs of edge-weight-check. One iteration.

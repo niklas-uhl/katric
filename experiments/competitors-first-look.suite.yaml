@@ -1,4 +1,4 @@
-# First look at the competitors (doc/competitors.md) next to KaTric: which order, and who fails (out of memory,
+# First look at the competitors (notes/competitors.md) next to KaTric: which order, and who fails (out of memory,
 # timeout), at two scales. One iteration, published defaults of every competitor (no katric fork switches); KaTric
 # with its current defaults. 144 = 12^2 and 576 = 24^2 cores are full nodes and square, so Tom2D runs in the same
 # suite. GRAPE (1 rank per node + threads) is in competitors-first-look-grape. Counts: against KaTric's in the same

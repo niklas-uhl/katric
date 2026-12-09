@@ -1,4 +1,4 @@
-# Before the final batch's defaults (doc/final-batch.md, 2026-12-09): do the uk-2007-05 findings at 576 cores hold on
+# Before the final batch's defaults (notes/final-batch.md, 2026-12-09): do the uk-2007-05 findings at 576 cores hold on
 # the other inputs and at 3072? On BriefKAsten #48 (4 KiB, 16 slots, credit window 16 in buffers): direct 12.1 s vs grid
 # 13.0 s on uk-2007-05 at 576; --overlap-local-phase saved ~1 s with direct on v0.5.0 (uk-overlap-direct), cost 3-5 %
 # on a balanced local run, and hurt on the grid. 3072 is where direct may start losing to the grid (more peers) and

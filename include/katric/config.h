@@ -72,7 +72,7 @@ enum class CommunicationPolicy {
 };
 
 /// The message queue of the global phase, `--message-queue`
-/// (doc/briefkasten-migration.md).
+/// (notes/briefkasten-migration.md).
 enum class MessageQueue {
   legacy,       ///< the old message-queue: one global threshold (`--threshold`),
                 ///< flushes every buffer on overflow; grid through katric's
@@ -90,7 +90,7 @@ enum class Receiver {
 
 /// What runs, `--algorithm`: KaTric, or a competitor behind the same
 /// interface (apps/competitors/, each only with its CMake option
-/// KATRIC_COMPETITOR_<NAME>, doc/competitors.md).
+/// KATRIC_COMPETITOR_<NAME>, notes/competitors.md).
 enum class Algorithm { katric, tric, havoqgt, xxtric, lcc, tripoll, tom2d, grape };
 /// TriC's counting variant, `--tric-variant`: the classes from TriC's main.cpp
 /// (plain is its default build, buffered is `-DAGGR_BUFR`, hash2 is
@@ -152,7 +152,7 @@ struct Config {
   Threshold threshold = Threshold::local_nodes;
   double threshold_scale = 1.0;
   CommunicationPolicy communication_policy = CommunicationPolicy::direct;
-  /// BriefKAsten since 2026-11-25 (doc/briefkasten-migration.md, step 7)
+  /// BriefKAsten since 2026-11-25 (notes/briefkasten-migration.md, step 7)
   MessageQueue message_queue = MessageQueue::briefkasten;
   /// BriefKAsten: capacity of a destination's buffer in bytes (local
   /// threshold); a message larger than it is sent on its own

@@ -1,4 +1,4 @@
-# BriefKAsten tweaks after `briefkasten` (doc/briefkasten-migration.md, step 8): request slots and throttled polling,
+# BriefKAsten tweaks after `briefkasten` (notes/briefkasten-migration.md, step 8): request slots and throttled polling,
 # with the default queue (BriefKAsten direct, 4 KiB). In `briefkasten`, --poll-skip 100 gained ~10 % up to 1536 cores and
 # lost at the top (buffers parked for a request slot, since only a poll notices completed sends), and on RMAT almost
 # every buffer waited for one of the 8 request slots. Needs BriefKAsten with 75d4f95 (poll_throttled polls on every

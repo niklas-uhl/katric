@@ -1,4 +1,4 @@
-# Transport of the degree exchange (step 3 of doc/refactoring-plan.md, `--degree-exchange`): dense alltoallv (the
+# Transport of the degree exchange (step 3 of notes/refactoring-plan.md, `--degree-exchange`): dense alltoallv (the
 # configs' choice and the largest preprocessing item without locality: 3.0 s at 48, 5.7 s at 1536 cores in `phases`),
 # NBX sparse all-to-all, and the 2D grid. Permuted RGG (no locality: every rank talks to almost every other one,
 # the worst case for sparse), RHG with locality (few partner ranks, the best case for sparse), RMAT and GNM (no
@@ -7,7 +7,7 @@
 # Look at the region `degree_exchange` (sub-regions `prepare`, `exchange`); the rest of the run is identical.
 # Defaults changed 2026-11-23 (IDPD, --rebalance-threshold 1.5, --rebalance-precheck degree-bound, message trimming
 # on); the options below pin this suite's earlier behaviour.
-# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (doc/briefkasten-migration.md, step 7).
+# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (notes/briefkasten-migration.md, step 7).
 name: degree-exchange
 executable: apps/katric
 output_path_option_name: caliper-output

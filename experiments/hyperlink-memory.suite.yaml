@@ -1,4 +1,4 @@
-# Where does hyperlink2012 run out of memory (doc/final-batch.md, 2026-12-08)? hyperlink-feasibility and
+# Where does hyperlink2012 run out of memory (notes/final-batch.md, 2026-12-08)? hyperlink-feasibility and
 # hyperlink-no-lb were killed at 6144 cores right after KaGen's input, in from_kagen (fixed: hash-set ghosts, 13d3501).
 # --log-memory logs the peak RSS (max, avg, rank of the max) after the input and each phase, so the last line before a
 # kill names the phase. memory-check (576 cores, 2026-12-09): whole run 37 B per edge on uk-2007-05, 62 B on twitter

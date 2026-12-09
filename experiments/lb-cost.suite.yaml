@@ -1,11 +1,11 @@
-# Idea 9 of doc/refactoring-plan.md: how much one cost-based repartitioning (primary load balancing) fixes the
+# Idea 9 of notes/refactoring-plan.md: how much one cost-based repartitioning (primary load balancing) fixes the
 # imbalance on skewed inputs, and what the redistribution costs. RHG with locality, where the barrier share grows
 # with p (17% at 192, 37% at 768 cores in `phases`). DiTriC only; `none` is the `phases` configuration on the same
 # binary. DPD = PATRIC's tail cost Σ_{u∈N+(v)} d+(v)+d+(u), IDPD = its surrogate (push) variant.
 # The repartitioning runs in its own region `primary_load_balancing`; compare the work counters' max / avg over ranks.
 # Defaults changed 2026-11-23 (IDPD, --rebalance-threshold 1.5, --rebalance-precheck degree-bound, message trimming
 # on); the options below pin this suite's earlier behaviour.
-# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (doc/briefkasten-migration.md, step 7).
+# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (notes/briefkasten-migration.md, step 7).
 name: lb-cost
 executable: apps/katric
 output_path_option_name: caliper-output

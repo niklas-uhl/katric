@@ -68,8 +68,7 @@ For machine-specific settings (compiler, local checkouts of dependencies), copy 
 
 ### Competitors
 
-Competing triangle counters can be compiled into the same binary and selected with `--algorithm <name>` (see
-`doc/competitors.md`). Each is opt-in via `-DKATRIC_COMPETITOR_<NAME>=ON` (`TRIC`, `HAVOQGT`, `XXTRIC`, `LCC`, `TRIPOLL`, `TOM2D`, `GRAPE`).
+Competing triangle counters can be compiled into the same binary and selected with `--algorithm <name>`. Each is opt-in via `-DKATRIC_COMPETITOR_<NAME>=ON` (`TRIC`, `HAVOQGT`, `XXTRIC`, `LCC`, `TRIPOLL`, `TOM2D`, `GRAPE`).
 
 **License:** LCC and CLaMPI are GPL-3.0. A binary built with `KATRIC_COMPETITOR_LCC=ON` is therefore GPL-licensed;
 such binaries are for our own experiments and are not distributed.

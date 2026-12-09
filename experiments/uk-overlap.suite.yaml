@@ -1,4 +1,4 @@
-# Does running the local phase inside the global phase recover the phase split (doc/final-batch.md, 2026-12-09)? In
+# Does running the local phase inside the global phase recover the phase split (notes/final-batch.md, 2026-12-09)? In
 # uk-intersection (uk-2007-05, 576 cores, merge, b = 0.25) the intersection work per rank is 2.6x / 2.9x the average in
 # the local / global phase but 1.45x summed, and max(local) + max(global busy) = 13.7 s vs max(local + busy) = 10.7 s
 # of a 13.4 s run. --overlap-local-phase: send loop, then the local phase polling every --overlap-poll-work

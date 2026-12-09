@@ -1,4 +1,4 @@
-# Is the heavy sender bound by the message queue or by its volume (doc/final-batch.md, 2026-12-09)? In uk-overlap
+# Is the heavy sender bound by the message queue or by its volume (notes/final-batch.md, 2026-12-09)? In uk-overlap
 # (uk-2007-05, 576 cores, b = 0.25, grid) rank 454 sets the run: 329 M elements sent in ~10.6 s (~31 M elements/s,
 # ~250 MB/s, far below a link) with 3.5 M buffer stalls. Queue settings only, overlap off: grid (the baseline, BriefKAsten
 # defaults: 4 KiB buffers, 8 request slots, 8 credit buffers), direct, direct without flow control (grid needs it),

@@ -7,7 +7,7 @@ option(KATRIC_BINARY_INTERSECTION_RECURSIVE "Use recursion in binary search inte
 option(KATRIC_ENABLE_CLANG_TIDY "Run clang-tidy (.clang-tidy) on katric's own sources while building" OFF)
 option(KATRIC_FETCH_TBB "Build the pinned oneTBB from source (shared) instead of using the system's" OFF)
 option(KATRIC_ENABLE_FORMAT_CMAKE "Fetch Format.cmake and provide the format/check-format/fix-format targets" OFF)
-# Competitors behind katric's benchmark interface (--algorithm <name>, doc/competitors.md), each opt-in
+# Competitors behind katric's benchmark interface (--algorithm <name>, notes/competitors.md), each opt-in
 option(KATRIC_COMPETITOR_TRIC "Build TriC (Ghosh & Halappanavar) into katric as --algorithm tric" OFF)
 option(KATRIC_COMPETITOR_XXTRIC "Build xxtric's CPU path (Ghosh, TriC's successor) into katric as --algorithm xxtric" OFF)
 option(KATRIC_COMPETITOR_LCC "Build LCC (Strausz et al., with CLaMPI) into katric as --algorithm lcc; GPL-3.0, makes the binary GPL" OFF)

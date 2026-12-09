@@ -1,4 +1,4 @@
-# The pre-CETRIC configurations (`algorithm: cetric`) were removed with pre-CETRIC itself (doc/refactoring-plan.md,
+# The pre-CETRIC configurations (`algorithm: cetric`) were removed with pre-CETRIC itself (notes/refactoring-plan.md,
 # "Variants"); run them from the tag pre-refactor. DiTriC / CETRIC = katric without / with --contraction.
 # Where the time goes: DiTriC (patric), CETRIC (cetric-x) and pre-CETRIC (cetric), with direct and grid communication,
 # one thread per rank, on locality x skew inputs (phases.instances.yaml). Power-of-two multiples of a node up to 3072 cores (SuperMUC-NG: 48, 96, ..., 1536, 3072);
@@ -9,11 +9,11 @@
 # imbalance. The global phase additionally has `termination` and the counters send_ns / handle_ns; the input's shape
 # (cut edges, interface nodes) is in `ingest`.
 # Up to 7cf91b7 the second configuration was cetric-x with neighborhoods sorted purely by degree
-# (`id-node-ordering: false`, removed in step 1 of doc/refactoring-plan.md); later configurations moved up by one.
+# (`id-node-ordering: false`, removed in step 1 of notes/refactoring-plan.md); later configurations moved up by one.
 # Evaluate with `just notebook`. A laptop version is local/phases.suite.yaml.
 # Defaults changed 2026-11-23 (IDPD, --rebalance-threshold 1.5, --rebalance-precheck degree-bound, message trimming
 # on); the options below pin this suite's earlier behaviour.
-# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (doc/briefkasten-migration.md, step 7).
+# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (notes/briefkasten-migration.md, step 7).
 name: phases
 executable: apps/katric
 output_path_option_name: caliper-output

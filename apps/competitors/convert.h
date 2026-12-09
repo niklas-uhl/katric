@@ -1,5 +1,5 @@
 // Conversions of KaGen's input into what a competitor's own file reader would
-// produce. They run in ingest(), untimed (doc/competitors.md, decision 2).
+// produce. They run in ingest(), untimed (notes/competitors.md, decision 2).
 // Neighbourhoods are never assumed to be sorted: KaGen gives no such guarantee.
 // A competitor that needs sorted ones sorts them in its timed preprocessing
 // (sort_neighbourhoods()), as KaTric does.

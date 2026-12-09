@@ -1,4 +1,4 @@
-# The global phase on BriefKAsten vs the legacy message queue (doc/briefkasten-migration.md, step 6): DiTriC, message
+# The global phase on BriefKAsten vs the legacy message queue (notes/briefkasten-migration.md, step 6): DiTriC, message
 # trimming, no load balancing (as the numbers in the plan's "Why", from `baseline` / `rebalance`), on permuted RGG,
 # GNM and permuted RHG (the inputs whose traffic is spread over all ranks). Legacy direct / grid (threshold
 # local-nodes, as before) vs BriefKAsten direct / grid with a buffer of 4, 16 or 64 KiB per destination, BriefKAsten's

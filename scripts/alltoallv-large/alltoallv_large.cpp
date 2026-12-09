@@ -1,4 +1,4 @@
-// Reproducer for GRAPE's segfault on RMAT at 12 ranks (doc/competitors.md, GRAPE findings): KaGen's
+// Reproducer for GRAPE's segfault on RMAT at 12 ranks (notes/competitors.md, GRAPE findings): KaGen's
 // RedistributeEdgesByVertexRange exchanges the edges with one MPI_Alltoallv (int counts and displacements, in
 // MPI_UINT64_T elements). With one rank per node and KaGen's unscrambled RMAT, the hub ranks (0, 4, 8 at p = 12)
 // receive ~3.7 GB in that call, ~310 MB from each peer. This does the same exchange without KaGen and checks every

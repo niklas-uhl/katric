@@ -1,6 +1,6 @@
 #!/bin/zsh
 # usage: scripts/counters_run.sh <katric binary> <out dir>
-# Refactoring check (doc/refactoring-plan.md): runs a fixed set of inputs x configurations x ranks and stores the
+# Refactoring check (notes/refactoring-plan.md): runs a fixed set of inputs x configurations x ranks and stores the
 # counters JSON and the log (triangle count) of each run. Compare two outputs with scripts/counters_compare.py.
 # zsh, because macOS's bash 3.2 has no associative arrays.
 set -u

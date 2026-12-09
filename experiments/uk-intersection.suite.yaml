@@ -1,5 +1,5 @@
 # Do the "kind B" slow ranks of uk-volume come from merge intersections against long local out-neighborhoods
-# (doc/final-batch.md, 2026-12-09)? In uk-volume (uk-2007-05, 576 cores) ranks holding few (~250-1200) vertices of
+# (notes/final-batch.md, 2026-12-09)? In uk-volume (uk-2007-05, 576 cores) ranks holding few (~250-1200) vertices of
 # out-degree ~2800-3700 had median-sized send volume but handle_ns 3-8 s (median 0.7-1.3 s) and slow sends; merge costs
 # |N+(u)| + |message| per received neighborhood. --intersection-method hybrid binary-searches the longer list when
 # min * log2(max) < min + max. Merge vs hybrid, b = 0.25 (uk-volume's second config otherwise), per-rank Caliper as in

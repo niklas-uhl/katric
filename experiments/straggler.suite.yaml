@@ -10,7 +10,7 @@
 # values, so no $PWD). Region times are exclusive (`sum#time.duration.ns`), aggregated over the iterations by
 # nested path; with --perhost 48 the node of a rank is rank / 48 (the job log lists the nodes). Question: is the slow
 # rank the same in every iteration and configuration, or on the same node?
-# Results 2026-11-23 (doc/refactoring-plan.md): 33-62 ranks on nodes 21-31, the same in every iteration and
+# Results 2026-11-23 (notes/refactoring-plan.md): 33-62 ranks on nodes 21-31, the same in every iteration and
 # configuration, slow only in `prepare/pattern`. Since then the pattern build reports per rank (counters, recorded by
 # the recorder as it keys on counter.name too) page faults, CPU, NUMA node, transparent huge pages and, if perf events
 # are allowed, cycles / instructions / dTLB load misses: rerun, then `eval/perrank.py --counters`. Does it stay with
@@ -28,7 +28,7 @@
 #   mmap-32m:  MALLOC_MMAP_THRESHOLD_=32 MiB (the maximum), fixed: arrays below 32 MiB from the heap
 # If the slow ranks disappear in one of them, the placement is the cause. KATRIC_RESOURCE_COUNTERS turns the per-rank
 # resource counters on (opt-in since they cost ~40 ms per pattern build); the THP mode is recorded as memory.thp_*.
-# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (doc/briefkasten-migration.md, step 7).
+# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (notes/briefkasten-migration.md, step 7).
 name: straggler
 executable: apps/katric
 output_path_option_name: caliper-output

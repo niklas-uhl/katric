@@ -1,6 +1,6 @@
 // What decides how memory is backed, recorded as run metadata (adiak): the
 // glibc version, the transparent huge page settings and the allocator's
-// environment (the straggler of doc/refactoring-plan.md, 2026-11-23).
+// environment (the straggler of notes/refactoring-plan.md, 2026-11-23).
 #pragma once
 
 #include <cstdlib>

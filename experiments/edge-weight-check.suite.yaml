@@ -1,4 +1,4 @@
-# Should --primary-edge-weight 0.25 become the default (doc/final-batch.md, 2026-12-08)? On twitter at 144 cores it
+# Should --primary-edge-weight 0.25 become the default (notes/final-batch.md, 2026-12-08)? On twitter at 144 cores it
 # took DiTriC from 119 to 80 s; here: does it hurt where IDPD already works? b = 0 (today), 0.25, and 0.99 (~ D, edge
 # balancing, applied only when IDPD's check says rebalance). DiTriC, IDPD, current defaults otherwise. One iteration.
 # Build: the binary with --primary-edge-weight. 6 jobs (4 + 2, max 6 and 15 min):

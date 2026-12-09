@@ -2,7 +2,7 @@
 #   rmat: as the final batch's weak R-MAT (KaGen v1.3.1 `scramble_ids`, edge-balanced). The first look's unscrambled,
 #         vertex-balanced R-MAT put the hubs on a few ranks and broke most competitors there.
 #   rhg:  scale-free and local; TriC plain ran out of memory / timed out on it, TriC buffered is the papers' answer.
-#   twitter, uk-2007-05: the real-world graphs most competitor papers use (doc/final-batch.md); first look had only
+#   twitter, uk-2007-05: the real-world graphs most competitor papers use (notes/final-batch.md); first look had only
 #         live-journal.
 # Size per core and seed as competitors-first-look. Time limits per run (start-up included), short on purpose.
 name: competitors-second-look

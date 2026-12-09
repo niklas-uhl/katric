@@ -1,4 +1,4 @@
-# Second competitor look (doc/final-batch.md, 2026-12-08): settles the competitor configurations for the final batch.
+# Second competitor look (notes/final-batch.md, 2026-12-08): settles the competitor configurations for the final batch.
 # Inputs in competitors-second-look.instances.yaml (scrambled edge-balanced R-MAT, RHG, twitter, uk-2007-05).
 # One iteration. 144 = 12^2 and 576 = 24^2 cores: full nodes and square, so Tom2D runs here too. Arms:
 #   TriC: plain (the README's default build); buffered (AGGR_BUFR, the "TriC Buffered" of the LCC and xxtric papers)

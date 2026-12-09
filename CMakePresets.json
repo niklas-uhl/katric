@@ -34,7 +34,7 @@
     {
       "name": "experiments-competitors",
       "inherits": "experiments",
-      "displayName": "Experiments with all competitors (doc/competitors.md; HavoqGT and TriPoll need Boost, LCC makes the binary GPL)",
+      "displayName": "Experiments with all competitors (HavoqGT and TriPoll need Boost, LCC makes the binary GPL)",
       "cacheVariables": {
         "KATRIC_COMPETITOR_TRIC": "ON",
         "KATRIC_COMPETITOR_XXTRIC": "ON",

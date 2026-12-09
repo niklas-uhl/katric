@@ -1,5 +1,5 @@
 # Where RMAT's send-volume imbalance comes from once IDPD has balanced the work (2026-11-23; next step 3 of the
-# load-balancing proposal in doc/refactoring-plan.md). In rebalance-rmat the wedge checks are balanced (max/avg
+# load-balancing proposal in notes/refactoring-plan.md). In rebalance-rmat the wedge checks are balanced (max/avg
 # 1.05-1.16) but the global phase's send volume is not (max/avg 2.3-3.0), and the global phase grows 6.8 -> 52 s from
 # 48 to 768 cores. The defaults (IDPD, threshold 1.5, degree-bound pre-check, message trimming), DiTriC, direct.
 #
@@ -11,7 +11,7 @@
 # Question: do the heaviest senders hold more out-edges, more cut out-edges, or out-edges reaching more ranks (volume per
 # cut out-edge)? That decides between a volume term in the cost function and computing at the tail (idea 1).
 # Cores as rebalance-rmat: `--max-cores 768` when creating the job files.
-# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (doc/briefkasten-migration.md, step 7).
+# message-queue: legacy pinned 2026-11-25, when the default became BriefKAsten (notes/briefkasten-migration.md, step 7).
 name: rmat-volume
 executable: apps/katric
 output_path_option_name: caliper-output

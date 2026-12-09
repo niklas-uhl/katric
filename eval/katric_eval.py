@@ -169,7 +169,7 @@ def _runs(tk, run_of_profile, dir_of_profile):
 ALGORITHMS = {"patric": "DiTriC", "cetric-x": "CETRIC", "cetric_x": "CETRIC", "cetric": "pre-CETRIC"}
 
 
-# Competitors (--algorithm <name>, doc/competitors.md) and the option that picks their variant, if any
+# Competitors (--algorithm <name>, notes/competitors.md) and the option that picks their variant, if any
 COMPETITORS = {
     "tric": ("TriC", "tric-variant"),
     "xxtric": ("xxtric", None),
@@ -279,7 +279,7 @@ def config_label(options):
 
 # The regions directly below "total" that are preprocessing (building the algorithm's data structure from its native
 # input); every other region below "total" is counting. A competitor's adapter has exactly the regions
-# "preprocessing" and "counting" (doc/competitors.md, decision 2). KaTric's own "preprocessing" region is only part
+# "preprocessing" and "counting" (notes/competitors.md, decision 2). KaTric's own "preprocessing" region is only part
 # of it: the input graph (global ids to handles, ghosts) and the load balancing come before it.
 PREPROCESSING_REGIONS = {"preprocessing", "input_graph", "primary_load_balancing"}
 

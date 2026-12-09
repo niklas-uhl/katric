@@ -1,4 +1,4 @@
-# Can KaTric count triangles on WDC hyperlink2012 at all, and at which core count (doc/final-batch.md)? One iteration,
+# Can KaTric count triangles on WDC hyperlink2012 at all, and at which core count (notes/final-batch.md)? One iteration,
 # current defaults, DiTriC and CETRIC, both with grid indirection (at >= 6144 cores direct would send to every rank).
 # Memory estimate: ~1.8 TB adjacency; at 6144 cores that is ~37 GB per 48-rank node before KaTric's own copies
 # (oriented graph, ghosts), so 3072 cores would already need ~75 GB per node for the input alone.

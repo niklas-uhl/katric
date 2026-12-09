@@ -156,12 +156,12 @@ FetchContent_Declare(
   GIT_TAG a36c73f84cac5a12d5137eb007adda2a0bbe10ec # katric-legacy
   SYSTEM)
 
-# BriefKAsten, the message queue of the global phase (doc/briefkasten-migration.md). The same repository as
+# BriefKAsten, the message queue of the global phase (notes/briefkasten-migration.md). The same repository as
 # message-queue above (renamed), but another branch, include path (briefkasten/), namespace and target, so both coexist:
 # the legacy queue stays behind --message-queue legacy for reproducing earlier results. Pinned to a commit (not a
 # branch, not shallow: FetchContent keeps whatever a branch pin cloned first). Its own kamping / kassert declarations
 # are shadowed by katric's (declared first). C++23, so no range-v3.
-# v0.5.0 contains everything the migration found (doc/briefkasten-migration.md steps 8 and 9): the bounded buffer pool
+# v0.5.0 contains everything the migration found (notes/briefkasten-migration.md steps 8 and 9): the bounded buffer pool
 # (#29) with the reserve pause (#30), separate forwarding buffers (#40) and the exact redirect limit (#41), both on by
 # default, and the termination drain fixes (#39, #42). The experimental switches of the step-8/9 pins (legacy pool,
 # drop shells, credit budget, delivery window, feeder first, grant divisor) are not in it.
@@ -253,7 +253,7 @@ if(KATRIC_BUILD_APPS)
   FetchContent_MakeAvailable(cmake_git_version_tracking)
 endif()
 
-# Competitors (doc/competitors.md): forks with a branch `katric` that provides a library target.
+# Competitors (notes/competitors.md): forks with a branch `katric` that provides a library target.
 if(KATRIC_COMPETITOR_TRIC)
   FetchContent_Declare(
     tric
@@ -271,7 +271,7 @@ if(KATRIC_COMPETITOR_XXTRIC)
   FetchContent_MakeAvailable(xxtric)
 endif()
 if(KATRIC_COMPETITOR_LCC)
-  # GPL-3.0 (LCC and CLaMPI): binaries built with it are GPL and not distributed (doc/competitors.md, decision 5).
+  # GPL-3.0 (LCC and CLaMPI): binaries built with it are GPL and not distributed (notes/competitors.md, decision 5).
   # LCC's CMake fetches CLaMPI (branch katric of niklas-uhl/CLaMPI) itself.
   FetchContent_Declare(
     lcc

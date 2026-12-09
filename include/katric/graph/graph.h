@@ -161,7 +161,7 @@ private:
 /// ghost indices; the owner of a ghost is found in the block boundaries (p + 1
 /// entries, cache resident) instead of an array over the ghosts, whose random
 /// reads were up to 7.5x slower when the array lacked huge pages (the
-/// straggler, doc/refactoring-plan.md 2026-11-24).
+/// straggler, notes/refactoring-plan.md 2026-11-24).
 ///
 /// The graphs of a run (input, oriented, global ids) use the same handles: each
 /// graph holds its numbering by value, and each step consumes its input graph

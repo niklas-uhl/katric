@@ -1,4 +1,4 @@
-# hyperlink2012 without KaTric's primary load balancing (doc/final-batch.md, 2026-12-08): hyperlink-feasibility was
+# hyperlink2012 without KaTric's primary load balancing (notes/final-batch.md, 2026-12-08): hyperlink-feasibility was
 # killed (out of memory) at 6144 cores ~20 s in, after KaGen had loaded the graph (largest rank 111 M edges, 3x the
 # mean). Suspect: the IDPD redistribution piling edges onto one rank, as on twitter (lb-twitter). Same as
 # hyperlink-feasibility, DiTriC only, with --primary-cost-function none.

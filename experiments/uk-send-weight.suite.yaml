@@ -1,4 +1,4 @@
-# Does a send term in IDPD balance the remaining busy time (doc/final-batch.md, 2026-12-09)? uk-overlap-direct (576,
+# Does a send term in IDPD balance the remaining busy time (notes/final-batch.md, 2026-12-09)? uk-overlap-direct (576,
 # direct, 32 KiB, 32 slots, b = 0.25, overlap on): 11.9 s, busy (incl. local) median 3.6 s, max 9.3 s, set by ranks with
 # local work AND sending / handling (488: local 4.1, send 3.0, handle 2.1). IDPD counts no sending.
 # --primary-send-weight w adds w d+(v) dest(v) per vertex (the elements v sends; dest under the input's distribution,

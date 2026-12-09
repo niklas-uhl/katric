@@ -1,5 +1,5 @@
 // Counters to tell why one rank is slower than the others in the same code on
-// the same amount of data (the straggler of doc/refactoring-plan.md, results
+// the same amount of data (the straggler of notes/refactoring-plan.md, results
 // 2026-11-23): page faults, where the rank runs, its transparent huge pages,
 // and, where perf events are allowed, user-space cycles, instructions and dTLB
 // load misses.

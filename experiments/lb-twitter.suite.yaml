@@ -1,4 +1,4 @@
-# KaTric's primary load balancing on twitter (doc/final-batch.md, second look 2026-12-08): with the default IDPD, one of
+# KaTric's primary load balancing on twitter (notes/final-batch.md, second look 2026-12-08): with the default IDPD, one of
 # 144 ranks got 7.3 M vertices and 115.6 M of the 1.2 B oriented out-edges (peak RSS 7.5 GB vs 1.1 GB mean) and the run
 # took 119 s (Tom2D 27 s). IDPD prices only a vertex's in-edges, so low-degree vertices pointing at hubs look free.
 # Compare none / N / IDPD: time, phases, peak_rss_kib and out_edges max over ranks. DiTriC, current defaults otherwise

@@ -1,4 +1,4 @@
-# The pre-CETRIC configurations (`algorithm: cetric`) were removed with pre-CETRIC itself (doc/refactoring-plan.md,
+# The pre-CETRIC configurations (`algorithm: cetric`) were removed with pre-CETRIC itself (notes/refactoring-plan.md,
 # "Variants"); run them from the tag pre-refactor. DiTriC / CETRIC = katric without / with --contraction.
 # Laptop version of ../phases.suite.yaml (see there): 1 core is the sequential baseline (no global phase).
 name: phases

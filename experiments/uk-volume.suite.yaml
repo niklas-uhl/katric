@@ -1,4 +1,4 @@
-# Is the global phase on web graphs bound by one rank's send volume (doc/final-batch.md, 2026-12-09)? The busiest
+# Is the global phase on web graphs bound by one rank's send volume (notes/final-batch.md, 2026-12-09)? The busiest
 # rank's global-phase send volume vs the average: uk-2007-05 at 576 cores 66x (b = 0.25) / 106x (b = 0), hyperlink2012
 # at 12288 177x (global phase 231 of 390 s, nearly all termination wait), while wedge checks stay at 3-4x; twitter only
 # 4-6x (wedge-bound instead). Hypothesis: web graphs number pages by host, so hub pages sit together on few ranks and

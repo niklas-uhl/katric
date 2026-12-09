@@ -1,4 +1,4 @@
-# Does the overlap pay once the heavy sender is no longer the critical path (doc/final-batch.md, 2026-12-09)? uk-overlap
+# Does the overlap pay once the heavy sender is no longer the critical path (notes/final-batch.md, 2026-12-09)? uk-overlap
 # (grid): no, the heavy sender (rank 454) set the time. uk-queue: direct with 32 KiB buffers and 32 request slots
 # halves its send time (10.6 -> 5.3 s), but the global phase only drops 12.9 -> 10.5 s, likely set by the dense ranks'
 # handling (5-8 s), which the overlap absorbs. Those queue settings, b = 0.25, --overlap-local-phase off vs on (poll

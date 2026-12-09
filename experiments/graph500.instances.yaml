@@ -1,5 +1,5 @@
 # Graph500 R-MAT at a FIXED total size (strong scaling), as in the competitor papers: Tom2D g500 scale 26-29,
-# GRAPE graph500-26..30, HavoqGT scale 28+, LCC scale 30 (doc/final-batch.md, "Competitor papers' inputs").
+# GRAPE graph500-26..30, HavoqGT scale 28+, LCC scale 30 (notes/final-batch.md, "Competitor papers' inputs").
 # Scale s = 2^s vertices, edge factor 16 = 2^(s+4) generated undirected edges (KaGen's M counts generated edges, as
 # Graph500 does; duplicates and self-loops are dropped afterwards). Graph500 scrambling (`scramble_ids`, KaGen v1.3.1)
 # and edge-balanced redistribution, as the weak R-MAT series of the final batch.

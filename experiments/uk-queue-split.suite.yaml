@@ -1,4 +1,4 @@
-# Which of buffer size and request slots brings the flat (direct) gain, on BriefKAsten #48 (doc/final-batch.md,
+# Which of buffer size and request slots brings the flat (direct) gain, on BriefKAsten #48 (notes/final-batch.md,
 # 2026-12-09)? uk-queue (v0.5.0): direct 4 KiB / 8 slots 14.2 s, direct 32 KiB / 32 slots 12.8 s (the heavy sender's
 # send time 10.6 -> 5.3 s), two changes at once. Slots cost ~no memory; the buffer size scales the receive bound w B p
 # and the send pool (kascade/KaCCv2 session: 32 KiB, w = 8, flat, p = 6144: ~1.5 GiB per rank; slots alone up to 1.3x

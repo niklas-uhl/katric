@@ -1,6 +1,6 @@
 // LCC (Strausz et al., IPDPS'22: asynchronous triangle counting and LCC with
 // RMA caching) as --algorithm lcc. GPL-3.0: compiled in only with
-// KATRIC_COMPETITOR_LCC=ON (doc/competitors.md, decision 5).
+// KATRIC_COMPETITOR_LCC=ON (notes/competitors.md, decision 5).
 #pragma once
 
 #include <memory>

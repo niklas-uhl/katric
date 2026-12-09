@@ -1,4 +1,4 @@
-# GRAPE in competitors-first-look: its intended configuration, 1 rank per node with 48 threads (doc/competitors.md,
+# GRAPE in competitors-first-look: its intended configuration, 1 rank per node with 48 threads (notes/competitors.md,
 # GRAPE findings; at 48 ranks per node its preallocated message pool runs out of memory). Same inputs and nodes as
 # the MPI suite. The generated graphs have the same size but are not the same graphs: KaGen's output depends on the
 # number of ranks (3 / 12 here, 144 / 576 there), so GRAPE's counts are checked in verify-competitors-grape, which has

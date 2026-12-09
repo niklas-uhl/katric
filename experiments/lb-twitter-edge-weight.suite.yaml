@@ -1,4 +1,4 @@
-# --primary-edge-weight on twitter (doc/final-batch.md, 2026-12-08): IDPD alone put 13.8x the average out-edges on one
+# --primary-edge-weight on twitter (notes/final-batch.md, 2026-12-08): IDPD alone put 13.8x the average out-edges on one
 # of 144 ranks (lb-twitter). Split by (1 - b) IDPD/C + b degree/M instead: at most avg/b edges and avg/(1 - b) cost per
 # rank. DiTriC, current defaults otherwise (as lb-twitter and the second look). One iteration.
 # Build: needs the binary with --primary-edge-weight. One job, 2 runs of up to 5 min:

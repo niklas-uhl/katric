@@ -1,4 +1,4 @@
-# GRAPE's segfault on RMAT at 12 nodes (competitors-first-look-grape, doc/competitors.md "GRAPE: findings"): which
+# GRAPE's segfault on RMAT at 12 nodes (competitors-first-look-grape, notes/competitors.md "GRAPE: findings"): which
 # mechanism. Same input as there (RMAT N16/M20 per core, KaGen ids unscrambled: ranks / fragments 0, 4, 8 hold the
 # hubs, 2.31x the average edges at 4 and 12 ranks). The adapter now installs glog's failure signal handler (as
 # GRAPE's run_app), so a crash prints a stack trace to stderr. Three arms:

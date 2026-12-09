@@ -70,7 +70,7 @@ if(TARGET katric)
                           --communication-policy grid)
   set(args_ditric-legacy-overlap --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --message-queue legacy
                                  --overlap-local-phase)
-  # competitors (doc/competitors.md), each only if compiled in. Their tests get a timeout of their own, so that a
+  # competitors (notes/competitors.md), each only if compiled in. Their tests get a timeout of their own, so that a
   # competitor that hangs (TriC's buffered variants did on tiny inputs) fails fast instead of after ctest's 1500 s.
   # The slowest so far takes ~75 s in a Debug build (com-amazon, tric hash2 with sparse ranges, 2 ranks, ctest -j4).
   set(KATRIC_COMPETITOR_TEST_TIMEOUT 180 CACHE STRING "Timeout in seconds of each competitor ctest")
@@ -89,7 +89,7 @@ if(TARGET katric)
     endforeach()
   endif()
   if(KATRIC_COMPETITOR_LCC)
-    # --lcc-cache-size has no effect without --lcc-apply-cache-size (doc/competitors.md, LCC: findings)
+    # --lcc-cache-size has no effect without --lcc-apply-cache-size (notes/competitors.md, LCC: findings)
     list(APPEND example_configs lcc lcc-degree-reduction lcc-trim-memory lcc-apply-cache-size)
     list(APPEND competitor_configs lcc lcc-degree-reduction lcc-trim-memory lcc-apply-cache-size)
     set(args_lcc --algorithm lcc --lcc-cache-size 67108864 --iterations 2)
@@ -135,7 +135,7 @@ if(TARGET katric)
     set(args_grape-lazy-pool --algorithm grape --grape-threads 2 --grape-lazy-pool --grape-global-count --iterations 2)
   endif()
   # the hybrid configuration (configs/hybrid.toml, --num-threads > 1) is disabled until the hybrid path is re-ported
-  # (doc/refactoring-plan.md)
+  # (notes/refactoring-plan.md)
   foreach(entry IN LISTS example_graphs)
     string(REPLACE "=" ";" entry "${entry}")
     list(GET entry 0 graph)
