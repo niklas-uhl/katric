@@ -290,6 +290,13 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   stalls -> next question: is A bound by the queue's flow control / grid relay (config) or by its volume (algorithm)?
   Suite `uk-queue` (user: yes): grid / direct / direct no flow control / grid 32 slots + 32 credits / grid 32 KiB /
   direct 32 KiB + 32 slots
+- uk-queue (576, b = 0.25; total / global phase / heavy sender's send_ns, s): grid 15.2 / 12.9 / 10.6; direct
+  14.2 / 11.9 / 7.2; direct no flow control 14.3 / 12.0 / 5.4; grid 32 slots + 32 credits 15.7 / 13.4 / 10.9; grid
+  32 KiB 16.8 / 14.5 / 9.3; direct 32 KiB + 32 slots 12.8 / 10.5 / 5.3. Counts equal; local phase 5.9 s max in all.
+  The heavy sender is half queue-bound: direct (no relay) plus larger buffers / more slots, or no flow control,
+  halves its send time (10.6 -> 5.3 s); on the grid no setting helps. But the global phase only drops 12.9 -> 10.5 s:
+  with the sender at 5.3 s other ranks set it (likely the B ranks' handling, 5-8 s) -> the overlap may pay now.
+  BriefKAsten defaults (4 KiB, 8 slots) are the user's area (being settled)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
