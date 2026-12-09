@@ -219,6 +219,8 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   old 0.9 s), peak after input_graph 307 MiB (binary search 366), whole run 453 MiB. Memory scales with distinct
   ghosts instead of cut edges; the map adds 19-39 B per distinct ghost (17 B slots, load 7/16 to 7/8) on top of
   the binary search's peak, which only matters when nearly every cut edge has its own ghost
+- Next: rebuild, suite `memory-check` (twitter, uk-2007-05 at 576, `--log-memory`, hyperlink-memory's config) for the
+  bytes per edge on the cluster; at about 30 B or less run `hyperlink-memory --cores 6144` only, else 12288
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

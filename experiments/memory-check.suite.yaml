@@ -1,0 +1,19 @@
+# Calibrates hyperlink-memory (doc/final-batch.md, 2026-12-09): peak RSS per directed input edge on the cluster with
+# the hash-set from_kagen (13d3501; locally 4 ranks: ~26.5 B per edge for the whole run, 307 MiB of 453 MiB after the
+# graph construction). At about 30 B per edge or less, hyperlink2012 fits at 6144 cores; clearly more: go to 12288.
+# Same config as hyperlink-memory; the two large real-world graphs of edge-weight-check. One iteration.
+# Build: the binary with the hash-set from_kagen. 2 jobs (1 run each, max 5 min):
+#   just run-supermuc-experiment memory-check --cores 576 --input-filter twitter uk-2007-05
+name: memory-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    communication-policy: grid
+    log-memory: true
+    iterations: 1
