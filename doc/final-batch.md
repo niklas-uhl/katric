@@ -309,6 +309,13 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   and the full cost; counter rank_send_cost. Unit test SendCosts, ctest ditric-send-weight, 121 ctests. Local (rmat21,
   4 ranks, threshold 0): counts equal, cost evaluation +0.05-0.08 s. Suite `uk-send-weight` (w 0 / 2 / 5 / 10 with
   direct 32 KiB 32 slots, b = 0.25, overlap on)
+- uk-send-weight (576): w = 0 / 2 / 5 / 10: 12.0 / 12.9 / 12.4 / 13.3 s, counts equal -> no gain (spread ~ noise).
+  rank_send_cost max/avg 11 at the input; after the split the slowest ranks barely change: busy max 9.4 / 9.5 s, median
+  3.7 s, intersection (local + global) max/avg 1.45 / 1.46, send_ns max 4.4 / 4.6 s. The slowest ranks hold only
+  1.0-1.4x the average intersection work: 488 / 483 send 25 M (10x the median, ~3 s, not moved by the term), 337 / 336
+  merge at 5-5.5 ns per element (others ~3: 170-300 k vertices, 7-10 M out-edges, worse locality), 540 / 541 handle
+  6 s for 1.4x the work. The rest is per-element cost variation that no count-based cost model captures. Stop tuning
+  uk here: 15.2 s (grid, defaults) -> 12.0 s with direct 32 KiB 32 slots + overlap. Flag kept, off
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
