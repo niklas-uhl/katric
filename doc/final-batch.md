@@ -236,6 +236,10 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   (avg 2.1), global_phase 231.3, all of it termination (avg 224.5): one rank sends 23.8 G of the global phase's
   1646 G volume (avg 134 M, 177x) and 4.6 M messages (avg 146 k); out-edges after load balancing max 61.5 M vs
   avg 9.1 M (6.7x)
+- Published WDC 2012 results (all 256 nodes of LLNL Catalyst, 24 cores and 128 GB per node plus NVRAM; count 9.65 T
+  everywhere, matches ours): HavoqGT (Pearce 2017) 808.7 s, needs >= 64 nodes; TriPoll 456.7 s "end-to-end" at 6144
+  ranks (Table 2; Tom2D and TriC: N/A). Ours: 389.9 s at 256 SuperMUC nodes (12288 ranks), DiTriC config, without the
+  86 s ParHIP read; 231 s of it is one rank's global-phase straggle
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)
