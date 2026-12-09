@@ -304,6 +304,11 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   (4.1 / 2.6 / 2.1), 337 (local 6.2 incl. handling, handle 2.5), 540 (local 8.1 incl. 6.2 s handling). Remaining
   lever: balance local + handling + sending together (IDPD has no send term), plus ~3.5 s outside the two phases
   (load balancing 1.6, preprocessing 1.2, input_graph 0.4)
+- `--primary-send-weight w` (user: go, 2026-12-09): IDPD + w d+(v) dest(v) (dest: ranks owning a cut out-neighbor,
+  input distribution, no trimming; unsorted-safe via a last-seen mark per rank), in both the degree-bound precheck
+  and the full cost; counter rank_send_cost. Unit test SendCosts, ctest ditric-send-weight, 121 ctests. Local (rmat21,
+  4 ranks, threshold 0): counts equal, cost evaluation +0.05-0.08 s. Suite `uk-send-weight` (w 0 / 2 / 5 / 10 with
+  direct 32 KiB 32 slots, b = 0.25, overlap on)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

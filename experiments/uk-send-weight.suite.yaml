@@ -1,0 +1,60 @@
+# Does a send term in IDPD balance the remaining busy time (doc/final-batch.md, 2026-12-09)? uk-overlap-direct (576,
+# direct, 32 KiB, 32 slots, b = 0.25, overlap on): 11.9 s, busy (incl. local) median 3.6 s, max 9.3 s, set by ranks with
+# local work AND sending / handling (488: local 4.1, send 3.0, handle 2.1). IDPD counts no sending.
+# --primary-send-weight w adds w d+(v) dest(v) per vertex (the elements v sends; dest under the input's distribution,
+# without trimming), w in intersected elements per sent element (~15 ns vs ~2.5-3.5 ns: ~5). w = 0 / 2 / 5 / 10, same
+# settings otherwise; per-rank Caliper for 0 and 5. Counter rank_send_cost (primary_load_balancing) is each rank's
+# send term before the split. Read with
+#   uv run --group eval python eval/perrank_busy.py uk-send-weight-perrank/<w0|w5>
+# One iteration.
+# Build: chore/modernize with --primary-send-weight. 1 job (4 runs, max 15 min):
+#   just run-supermuc-experiment uk-send-weight --cores 576 --input-filter uk-2007-05
+name: uk-send-weight
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    primary-send-weight: 0
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-send-weight-perrank/w0/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    primary-send-weight: 2
+    iterations: 1
+  - contraction: false
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    primary-send-weight: 5
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-send-weight-perrank/w5/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: direct
+    buffer-size: 32768
+    request-slots: 32
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    primary-send-weight: 10
+    iterations: 1

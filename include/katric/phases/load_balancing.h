@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -227,6 +228,50 @@ auto vertex_costs(graph::Graph const& G,
   return cost;
 }
 
+/// `--primary-send-weight` w: w d+(v) dest(v) for every local vertex v, the
+/// elements v sends in the global phase (its out-neighborhood to each of the
+/// dest(v) ranks owning a cut out-neighbor), with the orientation `o` and the
+/// owners of the current distribution (the final ranges are not known yet;
+/// message trimming is ignored, so it is an upper bound). Neighborhoods need
+/// not be sorted: the ranks seen are marked per vertex. Empty for w = 0 and
+/// for cost functions other than IDPD (push: v sends; DPD computes at the
+/// tail).
+/// Region `cost_function_evaluation`.
+inline auto send_costs(graph::Graph const& G,
+                       Config const& conf,
+                       CostOrientation const& o) -> std::vector<std::size_t> {
+  using graph::VertexHandle;
+  if (conf.primary_send_weight <= 0.0 ||
+      conf.primary_cost_function != CostFunction::IDPD) {
+    return {};
+  }
+  CALI_CXX_MARK_SCOPE("cost_function_evaluation");
+  auto const& numbering = G.numbering();
+  constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+  std::vector<std::size_t> last_seen(static_cast<std::size_t>(G.comm().size()),
+                                     none);
+  std::vector<std::size_t> send(G.num_local_vertices(), 0);
+  std::size_t edge = 0;
+  for (VertexHandle const v : G.local_vertices()) {
+    std::size_t const index = numbering.to_local_index(v);
+    std::uint64_t destinations = 0;
+    for (VertexHandle const u : G.local_neighbors(v)) {
+      if (!o.is_out_edge[edge++] || numbering.is_local(u)) {
+        continue;
+      }
+      auto& seen = last_seen[static_cast<std::size_t>(G.owner(u))];
+      if (seen != index) {
+        seen = index;
+        ++destinations;
+      }
+    }
+    send[index] = static_cast<std::size_t>(std::llround(
+        conf.primary_send_weight *
+        static_cast<double>(o.local_out_degree[index] * destinations)));
+  }
+  return send;
+}
+
 /// Whether redistributing by `cost` can improve the balance by more than
 /// `threshold`: the max over the ranks (of each rank's sum) exceeds `threshold`
 /// times the best a redistribution into contiguous ranges can reach,
@@ -275,7 +320,9 @@ inline auto exceeds_threshold(std::span<std::size_t const> cost,
 /// function's orientation (Graph::keep_orientation(), the key of
 /// preprocessing), so that preprocessing does not decide it again. Counters
 /// `rank_cost` (if
-/// computed) and `rebalanced` (1 on every rank if so). Regions
+/// computed), `rank_send_cost` (with `--primary-send-weight`, each rank's sum
+/// of the send term, included in the costs) and `rebalanced` (1 on every rank
+/// if so). Regions
 /// `cost_function_communication` (the exchanges of the ghosts' degrees and
 /// out-degrees) and `cost_function_evaluation` (the orientation and the costs,
 /// entered several times).
@@ -298,16 +345,31 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
     G.exchange_ghost_degrees(conf.degree_exchange, MessageTag::CostFunction);
   }
   auto orientation = cost_orientation(G);
+  // --primary-send-weight: the send term, added to both costs below
+  auto const send = send_costs(G, conf, orientation);
+  if (!send.empty()) {
+    profiling::counter_add(
+        "rank_send_cost",
+        static_cast<std::int64_t>(
+            std::reduce(send.begin(), send.end(), std::uint64_t{0})));
+  }
+  auto const with_send = [&](std::vector<std::size_t> cost) {
+    for (std::size_t i = 0; i < send.size(); ++i) {
+      cost[i] += send[i];
+    }
+    return cost;
+  };
   auto const keep = [&]() -> std::optional<std::vector<std::size_t>> {
     profiling::counter_add("rebalanced", 0);
     G.keep_orientation(std::move(orientation.is_out_edge));
     return std::nullopt;
   };
   if (conf.rebalance_precheck == RebalancePrecheck::degree_bound) {
-    auto const bound = vertex_costs(G, conf, orientation,
-                                    [&](VertexHandle ghost) -> std::uint64_t {
-                                      return G.undirected_degree(ghost);
-                                    });
+    auto const bound =
+        with_send(vertex_costs(G, conf, orientation,
+                               [&](VertexHandle ghost) -> std::uint64_t {
+                                 return G.undirected_degree(ghost);
+                               }));
     if (!exceeds_threshold(bound, threshold, comm, "rank_cost_bound")) {
       return keep();
     }
@@ -322,10 +384,10 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
         },
         conf.degree_exchange, MessageTag::CostFunctionOutDegree);
   }
-  auto cost = vertex_costs(
+  auto cost = with_send(vertex_costs(
       G, conf, orientation, [&](VertexHandle ghost) -> std::uint64_t {
         return ghost_out_degree[numbering.to_ghost_index(ghost)];
-      });
+      }));
   if (!exceeds_threshold(cost, threshold, comm, "rank_cost")) {
     return keep();
   }

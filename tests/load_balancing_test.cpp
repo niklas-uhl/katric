@@ -135,6 +135,42 @@ TEST_P(LoadBalancing, VertexCosts) {
     }
 }
 
+// send_costs() (--primary-send-weight 1, IDPD) against a count on the full graph: d+(v) times the ranks owning a cut
+// out-neighbor of v (owners of the current distribution); nothing for DPD or weight 0.
+TEST_P(LoadBalancing, SendCosts) {
+    auto const key        = [&](VertexId v) { return std::pair(G_full[v].size(), v); };
+    auto const [first, last] = G.vertex_range;
+    katric::Config conf;
+    conf.primary_cost_function = katric::CostFunction::IDPD;
+    conf.primary_send_weight   = 1.0;
+    auto graph                 = katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD);
+    graph.exchange_ghost_degrees(conf.degree_exchange, katric::MessageTag::CostFunction);
+    auto const orientation = katric::cost_orientation(graph);
+    auto const send        = katric::send_costs(graph, conf, orientation);
+    ASSERT_EQ(send.size(), last - first);
+    for (auto v = first; v < last; ++v) {
+        std::size_t      out_degree = 0;
+        std::vector<int> owners;
+        for (auto const& e: G_full[v]) {
+            if (!(key(v) < key(e.head))) {
+                continue;
+            }
+            ++out_degree;
+            if (e.head < first || e.head >= last) {
+                owners.push_back(graph.owner_of_id(e.head));
+            }
+        }
+        std::ranges::sort(owners);
+        auto const destinations = static_cast<std::size_t>(std::ranges::unique(owners).begin() - owners.begin());
+        EXPECT_EQ(send[v - first], out_degree * destinations) << "vertex " << v;
+    }
+    conf.primary_cost_function = katric::CostFunction::DPD;
+    EXPECT_TRUE(katric::send_costs(graph, conf, orientation).empty());
+    conf.primary_cost_function = katric::CostFunction::IDPD;
+    conf.primary_send_weight   = 0.0;
+    EXPECT_TRUE(katric::send_costs(graph, conf, orientation).empty());
+}
+
 // --rebalance-threshold: above the cost's max/avg the input graph comes back as it was, with its degrees (so that
 // preprocessing does not exchange them again); at 0 the graph is always redistributed (a new graph, no degrees yet).
 // With and without the pre-check on the degree bound.
