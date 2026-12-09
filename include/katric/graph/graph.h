@@ -492,17 +492,17 @@ public:
     return numbering_.range_of(rank);
   }
 
-  /// The neighbors of local vertex `vertex` (before to_global_ids()).
+  /// The neighbors of local vertex `vertex` (until release_handles()).
   [[nodiscard]] auto local_neighbors(VertexHandle vertex) const
       -> std::span<VertexHandle const> {
-    KASSERT(!has_global_neighbors_, "converted to global ids");
+    KASSERT(has_handle_neighbors_, "handle neighborhoods released");
     return local_.neighbors(to_local_index(vertex));
   }
 
   /// The number of neighbors of local vertex `vertex` in this graph: after
-  /// orient() its out-degree (before to_global_ids()).
+  /// orient() its out-degree (until release_handles()).
   [[nodiscard]] auto degree(VertexHandle vertex) const -> Degree {
-    KASSERT(!has_global_neighbors_, "converted to global ids");
+    KASSERT(has_handle_neighbors_, "handle neighborhoods released");
     return local_.degree(to_local_index(vertex));
   }
 
@@ -673,18 +673,22 @@ public:
     }
   }
 
-  /// Building step after the local phase: replaces the neighborhoods of the
-  /// local vertices by their global ids, for the global phase, which compares
-  /// them with received global ids; with `cut_edges_only` (CETRIC) only the
-  /// ghost heads are kept. Each neighborhood comes out ascending: a sorted
-  /// neighborhood is [local heads][ghosts below the local range][ghosts above]
-  /// and is translated as [ghosts below][local heads][ghosts above]. The handle
-  /// neighborhoods and the ghosts' out-edges are freed: afterwards only
-  /// global_neighbors() and the vertex queries are available. With
+  /// Building step for the global phase: the neighborhoods of the local
+  /// vertices as global ids, which the global phase compares with received
+  /// global ids; with `cut_edges_only` (CETRIC) only the ghost heads are kept.
+  /// Each neighborhood comes out ascending: a sorted neighborhood is [local
+  /// heads][ghosts below the local range][ghosts above] and is translated as
+  /// [ghosts below][local heads][ghosts above]. Unless `keep_handles`
+  /// (`--overlap-local-phase`: the local phase runs inside the global phase),
+  /// the handle neighborhoods and the ghosts' out-edges are freed
+  /// (release_handles()): afterwards only global_neighbors() and the vertex
+  /// queries are available. With
   /// `with_degrees` (message trimming), also each entry's undirected degree
   /// (global_neighbor_degrees()), so that the keys (degree, global id) of the
   /// entries stay known.
-  void to_global_ids(bool cut_edges_only, bool with_degrees = false) {
+  void to_global_ids(bool cut_edges_only,
+                     bool with_degrees = false,
+                     bool keep_handles = false) {
     KASSERT(!has_global_neighbors_);
     std::vector<std::size_t> xadj(num_local_vertices() + 1, 0);
     std::size_t num_entries = 0;
@@ -725,10 +729,19 @@ public:
     }
     global_neighbors_ = {std::move(xadj), std::move(ids)};
     has_global_neighbors_ = true;
+    if (!keep_handles) {
+      release_handles();
+    }
+  }
+  /// Frees the handle neighborhoods and the ghosts' out-edges (after the local
+  /// phase); afterwards only global_neighbors() and the vertex queries are
+  /// available.
+  void release_handles() {
     local_ = {};
     ghost_out_ = {};
     has_ghost_out_edges_ = false;
     num_local_heads_ = {};
+    has_handle_neighbors_ = false;
   }
   /// After to_global_ids(): the neighbors of local vertex `vertex` (all, or
   /// only the cut edges) as global ids, ascending.
@@ -816,6 +829,7 @@ private:
   bool has_ghost_out_edges_ = false;
   AdjacencyArray<VertexHandle> ghost_out_;  // empty without
   std::vector<std::size_t> num_local_heads_;  // per local vertex, once sorted
+  bool has_handle_neighbors_ = true;  // until release_handles()
   bool has_global_neighbors_ = false;
   AdjacencyArray<VertexId> global_neighbors_;  // empty before to_global_ids()
   bool has_global_neighbor_degrees_ = false;

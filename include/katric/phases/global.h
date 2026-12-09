@@ -32,6 +32,7 @@
 #include "katric/indirect_message_queue.h"
 #include "katric/intersection.h"
 #include "katric/message_statistics.h"
+#include "katric/phases/local.h"
 #include "katric/triangle_counter.h"
 
 namespace katric {
@@ -59,6 +60,7 @@ struct GlobalPhaseCounters {
   std::int64_t interface_nodes = 0;
   std::int64_t wedge_checks = 0;
   std::int64_t intersection_size_global = 0;
+  std::int64_t triangles = 0;
 
   /// Adds the counts to the open Caliper region.
   void report() const {
@@ -135,7 +137,10 @@ inline void process_message(graph::Graph const& G,
     counters.intersection_size_global += entries.size() + u_neighbors.size();
     intersection(
         u_neighbors, entries,
-        [&](graph::VertexId w) { triangles.record(Triangle{v, u_global, w}); },
+        [&](graph::VertexId w) {
+          counters.triangles++;
+          triangles.record(Triangle{v, u_global, w});
+        },
         conf);
   }
 }
@@ -329,7 +334,10 @@ void report_briefkasten_counters(Queue const& queue,
 /// The global phase: sends the message of every local vertex v with cut edges
 /// once to each rank holding the head of a cut out-edge of v, and handles the
 /// received messages, through the legacy message queue (`threshold` is its
-/// buffer size) or BriefKAsten (`--message-queue`).
+/// buffer size) or BriefKAsten (`--message-queue`). With
+/// `--overlap-local-phase` the local phase runs between the send loop and the
+/// termination, polling as it works (the graph keeps its handle
+/// neighborhoods for it, see global_ids()).
 ///
 /// A neighborhood is ascending and the vertex ranges are contiguous in rank
 /// order, so the heads on one rank form a run: an entry beyond the current
@@ -341,7 +349,6 @@ inline void global_phase(graph::Graph const& G,
                          std::size_t threshold,
                          TriangleCounter& triangles) {
   CALI_CXX_MARK_SCOPE("global_phase");
-  auto const triangles_before = triangles.count();
   GlobalPhaseCounters counters;
   // Time spent building and posting messages and handling received ones (the
   // intersections), accumulated per call because a Caliper region per message
@@ -358,6 +365,7 @@ inline void global_phase(graph::Graph const& G,
   clock::duration handle_time{};
   clock::duration poll_time{};
   clock::duration termination_handle_time{};
+  clock::duration overlap_handle_time{};  // handled during the local phase
   auto on_message = [&](std::span<graph::VertexId const> message) {
     auto const start = clock::now();
     process_message(G, conf, message, counters, triangles);
@@ -408,6 +416,11 @@ inline void global_phase(graph::Graph const& G,
       poll_time += (send_start - poll_start) - (handle_time - handle_before);
     }
     send_time += (clock::now() - send_start) - (handle_time - handle_before_send);
+    if (conf.overlap_local_phase) {
+      auto const handle_before_local = handle_time;
+      local_phase(G, conf, triangles, poll, conf.overlap_poll_work);
+      overlap_handle_time = handle_time - handle_before_local;
+    }
     CALI_CXX_MARK_SCOPE("termination");
     auto const handle_before = handle_time;
     terminate();
@@ -490,23 +503,27 @@ inline void global_phase(graph::Graph const& G,
   profiling::counter_add("handle_ns", ns(handle_time));
   profiling::counter_add("poll_ns", ns(poll_time));
   profiling::counter_add("termination_handle_ns", ns(termination_handle_time));
-  profiling::counter_add(
-      "type3_triangles",
-      static_cast<std::int64_t>(triangles.count() - triangles_before));
+  if (conf.overlap_local_phase) {
+    profiling::counter_add("overlap_handle_ns", ns(overlap_handle_time));
+  }
+  // counted per intersection: with `--overlap-local-phase` the local phase
+  // records its triangles here too
+  profiling::counter_add("type3_triangles", counters.triangles);
 }
 
-/// After the local phase: the neighborhoods as global ids for the global phase
+/// After the local phase (with `--overlap-local-phase` before it, keeping the
+/// handle neighborhoods): the neighborhoods as global ids for the global phase
 /// (region `global_ids`); with contraction only the cut edges (region
 /// `contraction`, counters: the vertices with cut edges (compact_nodes) and
 /// their cut out-edges (compact_edges)).
 inline void global_ids(graph::Graph& G, Config const& conf) {
   if (!conf.contraction) {
     CALI_CXX_MARK_SCOPE("global_ids");
-    G.to_global_ids(false, conf.message_trimming);
+    G.to_global_ids(false, conf.message_trimming, conf.overlap_local_phase);
     return;
   }
   CALI_CXX_MARK_SCOPE("contraction");
-  G.to_global_ids(true, conf.message_trimming);
+  G.to_global_ids(true, conf.message_trimming, conf.overlap_local_phase);
   profiling::counter_add(
       "compact_nodes",
       static_cast<std::int64_t>(std::ranges::count_if(

@@ -122,6 +122,14 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "nothing if no entry follows it")
       ->default_str("true");
 
+  app.add_flag("--overlap-local-phase", conf.overlap_local_phase,
+               "Run the local phase inside the global phase, after sending, "
+               "polling while it works");
+  app.add_option("--overlap-poll-work", conf.overlap_poll_work,
+                 "With --overlap-local-phase: poll after this many intersected "
+                 "elements of the local phase")
+      ->check(CLI::PositiveNumber);
+
   add_enum_option(app, "--degree-exchange", conf.degree_exchange);
   app.add_flag("--contraction", conf.contraction,
                "CETRIC: the local phase also finds the triangles with two "

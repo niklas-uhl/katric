@@ -1,0 +1,48 @@
+# Does running the local phase inside the global phase recover the phase split (doc/final-batch.md, 2026-12-09)? In
+# uk-intersection (uk-2007-05, 576 cores, merge, b = 0.25) the intersection work per rank is 2.6x / 2.9x the average in
+# the local / global phase but 1.45x summed, and max(local) + max(global busy) = 13.7 s vs max(local + busy) = 10.7 s
+# of a 13.4 s run. --overlap-local-phase: send loop, then the local phase polling every --overlap-poll-work
+# intersected elements, then termination (local, 4 ranks, R-MAT: 1024+ elements let the senders stall, 64-256 cost
+# 3-5 % on a balanced run). Off vs on with 256 (the default) and 64; per-rank Caliper as in uk-intersection. Read with
+#   uv run --group eval python eval/perrank_busy.py uk-overlap-perrank/<off|on256|on64>
+# (with the overlap, busy = global_phase - termination includes the local phase). Expect ~10.7 s + termination for
+# "on"; what remains is the heavy sender (rank 454). One iteration.
+# Build: chore/modernize with --overlap-local-phase. 1 job (3 runs, max 15 min):
+#   just run-supermuc-experiment uk-overlap --cores 576 --input-filter uk-2007-05
+name: uk-overlap
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+graphs:
+  - import: edge-weight-check
+config:
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0.25
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-overlap-perrank/off/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    overlap-poll-work: 256
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-overlap-perrank/on256/rank-%mpi.rank%.cali
+  - contraction: false
+    communication-policy: grid
+    primary-edge-weight: 0.25
+    overlap-local-phase: true
+    overlap-poll-work: 64
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_FILENAME: uk-overlap-perrank/on64/rank-%mpi.rank%.cali

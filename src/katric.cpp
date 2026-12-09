@@ -35,12 +35,21 @@ auto count_triangles(kagen::Graph const& input,
   std::size_t const threshold = get_threshold(G, conf);
   preprocessing(G, conf);
   log_memory(conf.log_memory, "preprocessing", comm);
-  local_phase(G, conf, triangles);
-  log_memory(conf.log_memory, "local_phase", comm);
-  global_ids(G, conf);
-  log_memory(conf.log_memory, "global_ids", comm);
-  global_phase(G, conf, threshold, triangles);
-  log_memory(conf.log_memory, "global_phase", comm);
+  if (conf.overlap_local_phase) {
+    // the local phase runs inside the global phase, on the kept handles
+    global_ids(G, conf);
+    log_memory(conf.log_memory, "global_ids", comm);
+    global_phase(G, conf, threshold, triangles);
+    G.release_handles();
+    log_memory(conf.log_memory, "global_phase", comm);
+  } else {
+    local_phase(G, conf, triangles);
+    log_memory(conf.log_memory, "local_phase", comm);
+    global_ids(G, conf);
+    log_memory(conf.log_memory, "global_ids", comm);
+    global_phase(G, conf, threshold, triangles);
+    log_memory(conf.log_memory, "global_phase", comm);
+  }
   return reduce(triangles, comm);
 }
 

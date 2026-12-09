@@ -234,6 +234,16 @@ struct Config {
   /// receiver on (in orientation order), and no message if nothing follows it.
   /// (`--message-trimming`, the default; `--no-message-trimming` turns it off)
   bool message_trimming = true;
+  /// The local phase runs inside the global phase, after the send loop and
+  /// polling as it works, so that ranks with little local work handle
+  /// the arriving messages meanwhile (`--overlap-local-phase`; region
+  /// `global_phase/local_phase`). Keeps the handle neighborhoods next to the
+  /// global ids until the global phase ends (+8 B per out-edge).
+  bool overlap_local_phase = false;
+  /// With `--overlap-local-phase`: poll after this many intersected elements
+  /// of the local phase (`--overlap-poll-work`; ~2.5 ns each on SuperMUC; 4 local
+  /// ranks: every 1024 or 16384 elements let the senders stall, 64-256 not)
+  std::int64_t overlap_poll_work = 256;
 
   // Caliper ConfigManager configuration (e.g. "spot"); empty disables Caliper.
   // Output file via caliper_output.

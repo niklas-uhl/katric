@@ -24,9 +24,10 @@ def C(r,p,k): return rows[r][1].get((p,k),0.0)
 names=sorted({k for r in rows for (p,k) in rows[r][1] if p==GP})
 print('global-phase counters:',names)
 ranks=sorted(rows)
+# with --overlap-local-phase the local phase (and its handling) is inside the global phase: busy includes it
 busy={r:T(r,GP)-T(r,GP+'/termination') for r in ranks}
 cols=[('gp',lambda r:T(r,GP)),('busy',lambda r:busy[r]),('send_vol',lambda r:C(r,GP,'send_volume')/1e6),('recv_vol',lambda r:C(r,GP,'receive_volume')/1e6),('sent_msg',lambda r:C(r,GP,'sent_messages')/1e3),
-      ('wedges',lambda r:C(r,'total/local_phase','wedge_checks')/1e6),('local',lambda r:T(r,'total/local_phase')),('out_e',lambda r:C(r,'total/preprocessing','out_edges')/1e6),('cut_out',lambda r:C(r,'total/preprocessing','cut_out_edges')/1e6),('maxdeg',lambda r:C(r,'total/preprocessing','max_out_degree')),('nodes',lambda r:C(r,'total/preprocessing','local_nodes')/1e3)]
+      ('wedges',lambda r:(C(r,'total/local_phase','wedge_checks') or C(r,GP+'/local_phase','wedge_checks'))/1e6),('local',lambda r:T(r,'total/local_phase') or T(r,GP+'/local_phase')),('out_e',lambda r:C(r,'total/preprocessing','out_edges')/1e6),('cut_out',lambda r:C(r,'total/preprocessing','cut_out_edges')/1e6),('maxdeg',lambda r:C(r,'total/preprocessing','max_out_degree')),('nodes',lambda r:C(r,'total/preprocessing','local_nodes')/1e3)]
 for k in names:
     if k.endswith('_ns'): cols.append((k,lambda r,k=k:C(r,GP,k)/1e9))
 def corr(x,y):

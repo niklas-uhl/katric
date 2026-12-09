@@ -273,6 +273,14 @@ Sources: the papers' and READMEs' own settings (doc/final-batch.md, "Competitor 
   local phase with the global phase would save ~3 s. What remains is the heavy sender (rank 454: 9.1 s of sending,
   329 M elements) and ~2 s of termination. No new counters needed (the cost after rebalancing ~ local + global
   intersection elements, both measured)
+- `--overlap-local-phase` (user: start with it, 2026-12-09): global_ids keeps the handle neighborhoods
+  (to_global_ids(keep_handles), Graph::release_handles() after the global phase), the global phase runs the local
+  phase between its send loop and the termination, polling every `--overlap-poll-work` intersected elements (default
+  256). local_triangles / type3_triangles now counted per intersection (same values). Local (4 ranks, rmat21, b =
+  0.25): counts and split identical, peak RSS unchanged (453-456 MiB); polling per vertex or every 1024 / 16384
+  elements let the senders stall (buffer stalls +40-270 %, 23-33 s vs 19-21 s); every 64-256 elements: stalls as
+  without, termination wait 3.0-3.5 -> 1.0-1.2 s, total +3-5 % (a balanced run has nothing to gain). 113 ctests (new:
+  ditric-overlap, cetric-overlap (grid), ditric-legacy-overlap). Suite `uk-overlap` (off / on256 / on64, per rank)
 - Caution: the local Release build until now inherited the dev preset's assertion level 30, under which
   TriangleCounter stores every triangle (24 B each); KaTric's local times and memory in this session's local runs
   before 18:11 were inflated by it (TriC / xxtric findings unaffected)

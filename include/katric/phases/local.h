@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -21,12 +22,14 @@ struct LocalPhaseCounters {
   std::int64_t skipped_nodes = 0;
   std::int64_t wedge_checks = 0;
   std::int64_t intersection_size_local = 0;
+  std::int64_t triangles = 0;
 
   /// Adds the counts to the open Caliper region.
   void report() const {
     profiling::counter_add("skipped_nodes", skipped_nodes);
     profiling::counter_add("wedge_checks", wedge_checks);
     profiling::counter_add("intersection_size_local", intersection_size_local);
+    profiling::counter_add("local_triangles", triangles);
   }
 };
 
@@ -51,6 +54,7 @@ inline void intersect_edge(graph::Graph const& G,
   katric::intersection(
       v_neighbors, u_neighbors,
       [&](graph::VertexHandle w) -> void {
+        counters.triangles++;
         triangles.record(
             Triangle{.x=G.global_id(v), .y=G.global_id(u), .z=G.global_id(w)});
       },
@@ -60,14 +64,28 @@ inline void intersect_edge(graph::Graph const& G,
 /// The local phase (region `local_phase`): the intersection for every edge
 /// v -> u with both ends local and, if the graph has the ghosts' out-edges
 /// (CETRIC), also for the edges with a ghost end, through the ghosts'
-/// out-edges.
-inline void local_phase(graph::Graph const& G,
-                        Config const& conf,
-                        TriangleCounter& triangles) {
+/// out-edges. Calls `between()` (the global phase's poll with
+/// `--overlap-local-phase`) after an edge once the intersections since the
+/// last call reach `between_work` elements, so that a long neighborhood does
+/// not hold up the polling.
+template <typename Between = void (*)()>
+void local_phase(graph::Graph const& G,
+                 Config const& conf,
+                 TriangleCounter& triangles,
+                 Between&& between = [] {},
+                 std::int64_t between_work =
+                     std::numeric_limits<std::int64_t>::max()) {
   CALI_CXX_MARK_SCOPE("local_phase");
-  auto const triangles_before = triangles.count();
   LocalPhaseCounters counters;
   bool const with_ghosts = G.has_ghost_out_edges();
+  std::int64_t next_between = between_work;
+  auto const edge = [&](graph::VertexHandle v, graph::VertexHandle u) {
+    intersect_edge(G, conf, v, u, counters, triangles);
+    if (counters.intersection_size_local >= next_between) {
+      between();
+      next_between = counters.intersection_size_local + between_work;
+    }
+  };
   for (graph::VertexHandle const v :
        with_ghosts ? G.vertices() : G.local_vertices()) {
     // this is even correct on the oriented graph:
@@ -81,20 +99,19 @@ inline void local_phase(graph::Graph const& G,
       continue;
     }
     for (graph::VertexHandle const u : G.local_heads(v)) {
-      intersect_edge(G, conf, v, u, counters, triangles);
+      edge(v, u);
     }
     // without the ghosts' out-edges, edges to ghosts are left to the global
     // phase (a ghost has no ghost heads)
     if (with_ghosts) {
       for (graph::VertexHandle const u : G.ghost_heads(v)) {
-        intersect_edge(G, conf, v, u, counters, triangles);
+        edge(v, u);
       }
     }
   }
+  // counted per intersection: with `--overlap-local-phase`, `between()` also
+  // records the global phase's triangles
   counters.report();
-  profiling::counter_add(
-      "local_triangles",
-      static_cast<std::int64_t>(triangles.count() - triangles_before));
 }
 
 }  // namespace katric
