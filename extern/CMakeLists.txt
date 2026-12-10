@@ -285,7 +285,7 @@ if(KATRIC_COMPETITOR_HAVOQGT)
   FetchContent_Declare(
     havoqgt
     GIT_REPOSITORY https://github.com/niklas-uhl/havoqgt
-    GIT_TAG 2f41a65aca0d423e3247c4a9358363303a0f3f82 # katric (on llnl/havoqgt master 2e8b2a8)
+    GIT_TAG 6286d19ca3fc7d2b1ea2cd756c0b18086541b517 # katric (on llnl/havoqgt master 2e8b2a8)
     SYSTEM EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(havoqgt)
 endif()
