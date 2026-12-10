@@ -414,7 +414,7 @@ def run_status(*dirs):
                      "options": " ".join(f"{k}={v}" for k, v in options.items() if k != "idx"),
                      "status": status, "wall": wall, "limit": sub["limit"], "log": sub["log"],
                      "name": name})
-    return pl.DataFrame(rows).sort("suite", "input", "ranks", "config")
+    return pl.DataFrame(rows, infer_schema_length=None).sort("suite", "input", "ranks", "config")
 
 
 def main():
