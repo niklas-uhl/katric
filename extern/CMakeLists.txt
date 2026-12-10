@@ -277,7 +277,7 @@ if(KATRIC_COMPETITOR_LCC)
   FetchContent_Declare(
     lcc
     GIT_REPOSITORY https://github.com/niklas-uhl/lcc
-    GIT_TAG 99c6d03b58e1d05f97ad6262729a57d5b4c91d52 # katric (on fvella/lcc master 42c30b0)
+    GIT_TAG ab7cb871aeda7759c7609d8cfe69c86e2219caee # katric (on fvella/lcc master 42c30b0)
     SYSTEM EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(lcc)
 endif()
