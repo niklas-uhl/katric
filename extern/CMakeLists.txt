@@ -307,12 +307,12 @@ if(KATRIC_COMPETITOR_TOM2D)
   FetchContent_MakeAvailable(tom2d)
 endif()
 if(KATRIC_COMPETITOR_TRIPOLL)
-  # The fork pins YGM (niklas-uhl/ygm, ygm::comm teardown fix) and cereal by SHA and takes spdlog and Boost from here
-  # when they exist.
+  # The fork pins YGM (niklas-uhl/ygm: ygm::comm::reset, teardown fix) and cereal by SHA and takes spdlog and Boost from
+  # here when they exist.
   FetchContent_Declare(
     tripoll
     GIT_REPOSITORY https://github.com/niklas-uhl/tripoll
-    GIT_TAG 6ec749e6629fedb5613d461e6632c733ff62aaae # katric (on LLNL/tripoll main ccfe8a0)
+    GIT_TAG 1dbee87bdeb6c37f6e14faa4c256c5190a68f011 # katric (on LLNL/tripoll main ccfe8a0)
     SYSTEM EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(tripoll)
 endif()
