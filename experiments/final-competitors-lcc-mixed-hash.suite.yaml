@@ -1,0 +1,25 @@
+# LCC with --lcc-mixed-hash, on the inputs and core counts of final-competitors (run after that batch).
+# CLaMPI's published cache hash is linear in (target rank, displacement) with small multipliers: when a rank's remote
+# vertices sit on few ranks (id-local inputs), its adaptive hash tables grow without bound and the node runs out of
+# memory (final-competitors: orkut 768/1536/6144, live-journal 1536, friendster 768). --lcc-mixed-hash hashes the
+# keys with a mixing function instead; same gets, same count. The published LCC (final-competitors, config
+# lcc-trim-memory) is the ablation.
+# Same rules as final-competitors: 5 iterations, --max-iteration-time 600, per-run limit 1h.
+#   just run-supermuc-experiment final-competitors-lcc-mixed-hash --max-cores 6144
+name: final-competitors-lcc-mixed-hash
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 1h
+graphs:
+  - import: final-weak
+  - import: final-real-world
+  - import: final-graph500
+config:
+  - algorithm: lcc
+    lcc-trim-memory: true
+    lcc-mixed-hash: true
+    iterations: 5
+    max-iteration-time: 600
