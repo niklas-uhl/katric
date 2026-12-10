@@ -184,6 +184,7 @@ auto main(int argc, char* argv[]) -> int {
         local_time = kamping::v2::clock::now() - start;
       }
       iteration_annotation.end();
+      katric::log_memory(conf.log_memory, "iteration", comm);
       triangles = algorithm->triangle_count();
       kamping::v2::clock::duration
           time{};  // only for the log, Caliper's results are available after
