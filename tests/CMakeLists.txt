@@ -90,14 +90,17 @@ if(TARGET katric)
   endif()
   if(KATRIC_COMPETITOR_LCC)
     # --lcc-cache-size has no effect without --lcc-apply-cache-size (notes/competitors.md, LCC: findings)
-    list(APPEND example_configs lcc lcc-degree-reduction lcc-trim-memory lcc-apply-cache-size)
-    list(APPEND competitor_configs lcc lcc-degree-reduction lcc-trim-memory lcc-apply-cache-size)
+    list(APPEND example_configs lcc lcc-degree-reduction lcc-trim-memory lcc-apply-cache-size
+         lcc-mixed-hash)
+    list(APPEND competitor_configs lcc lcc-degree-reduction lcc-trim-memory lcc-apply-cache-size
+         lcc-mixed-hash)
     set(args_lcc --algorithm lcc --lcc-cache-size 67108864 --iterations 2)
     set(args_lcc-degree-reduction --algorithm lcc --lcc-cache-size 67108864 --lcc-degree-reduction --iterations 2)
     # with degree reduction: that path holds the left-out allreduce
     set(args_lcc-apply-cache-size --algorithm lcc --lcc-cache-size 67108864 --lcc-apply-cache-size --iterations 2)
     set(args_lcc-trim-memory --algorithm lcc --lcc-cache-size 67108864 --lcc-trim-memory --lcc-degree-reduction
                              --iterations 2)
+    set(args_lcc-mixed-hash --algorithm lcc --lcc-cache-size 67108864 --lcc-mixed-hash --iterations 2)
   endif()
   if(KATRIC_COMPETITOR_XXTRIC)
     list(APPEND example_configs xxtric xxtric-buffer-size xxtric-sparse-ranges)

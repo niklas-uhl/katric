@@ -232,6 +232,10 @@ struct Config {
   /// katric switch (off: as published, no effect): LCC's cache sizes from
   /// lcc_cache_size take effect
   bool lcc_apply_cache_size = false;
+  /// katric switch (off: as published): CLaMPI hashes its cache keys with a
+  /// mixing function instead of its linear hash, whose tables grow without
+  /// bound when a rank's remote vertices sit on few ranks
+  bool lcc_mixed_hash = false;
   /// TriPoll: push-pull (the paper's algorithm, all its results) or push-only
   TripollVariant tripoll_variant = TripollVariant::push_pull;
   /// TriPoll: YGM's routing scheme

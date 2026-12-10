@@ -217,6 +217,12 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "--lcc-cache-size take effect (offsets cache 3.2 N bytes, "
                "O(N) memory per rank); as published they have none")
       ->group("LCC (--algorithm lcc)");
+  app.add_flag("--lcc-mixed-hash", conf.lcc_mixed_hash,
+               "Not in LCC: CLaMPI's caches hash their keys with a mixing "
+               "function; its published hash is linear in (rank, "
+               "displacement), so with remote vertices on few ranks the "
+               "adaptive hash tables grow without bound (same count)")
+      ->group("LCC (--algorithm lcc)");
   add_enum_option(app, "--tripoll-variant", conf.tripoll_variant)
       ->group("TriPoll (--algorithm tripoll)");
   add_enum_option(app, "--tripoll-routing", conf.tripoll_routing)
