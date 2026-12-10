@@ -13,6 +13,7 @@
 
 #include <caliper/cali.h>
 #include <kagen.h>
+#include <mpi.h>
 #include <kamping/v2/comm.hpp>
 
 #include "katric/config.h"
@@ -48,7 +49,13 @@ constexpr auto count_triangle = [](auto const&... /* metadata */) {
 /// Each run builds the undirected graph and the degree-ordered directed graph
 /// (`make_dodgr`, region `preprocessing`; TriPoll's driver reports this as
 /// preprocessing too) and counts (region `counting`). Both graphs live only
-/// in run(); the edge list is only read, so reset() has nothing to rebuild.
+/// in run(); the edge list is only read.
+///
+/// reset() builds a fresh `ygm::comm` (untimed) for every count, as TriPoll's
+/// drivers count once per communicator: YGM's buffers keep every page they
+/// have touched for the communicator's lifetime (mmap-backed, cleared without
+/// releasing), so one communicator across iterations ratchets the resident
+/// memory up from count to count.
 class TripollAlgorithm final : public AbstractAlgorithm {
 public:
   using undirected_type = tripoll::undirected_graph<std::uint64_t, bool, bool>;
@@ -57,13 +64,10 @@ public:
       tripoll::ordered_directed_graph<std::uint64_t, bool, bool, std::uint32_t>;
 
   TripollAlgorithm(Config const& conf, kamping::v2::comm_view comm)
-      : conf_(conf) {
+      : conf_(conf), comm_(comm.mpi_handle()) {
     // YGM reads its configuration from the environment when the communicator
     // is created; NONE is its default.
     setenv("YGM_COMM_ROUTING", routing_name(conf.tripoll_routing), 1);
-    // Duplicates the MPI communicator; once and untimed, as in TriPoll's
-    // drivers, which create it in main().
-    ygm_.emplace(comm.mpi_handle());
   }
 
   void ingest(kagen::Graph&& input) override {
@@ -83,7 +87,14 @@ public:
     input = kagen::Graph{};
   }
 
-  void reset() override { triangle_count_ = 0; }
+  void reset() override {
+    triangle_count_ = 0;
+    // Destroy the previous count's communicator first (collective: a barrier,
+    // then its receives are cancelled and completed, see the YGM fork), then
+    // duplicate MPI's communicator for the next count.
+    ygm_.reset();
+    ygm_.emplace(comm_);
+  }
 
   void run() override {
     local_triangles = 0;
@@ -130,6 +141,7 @@ private:
   }
 
   Config const& conf_;
+  MPI_Comm comm_;
   std::optional<ygm::comm> ygm_;
   std::vector<std::pair<std::uint64_t, std::uint64_t>> edges_;
   std::size_t triangle_count_ = 0;
