@@ -48,7 +48,13 @@ constexpr auto count_triangle = [](auto const&... /* metadata */) {
 /// Each run builds the undirected graph and the degree-ordered directed graph
 /// (`make_dodgr`, region `preprocessing`; TriPoll's driver reports this as
 /// preprocessing too) and counts (region `counting`). Both graphs live only
-/// in run(); the edge list is only read, so reset() has nothing to rebuild.
+/// in run(); the edge list is only read.
+///
+/// reset() (untimed) returns the `ygm::comm` to its state right after
+/// construction (`ygm::comm::reset`, YGM fork): YGM's buffers are mmap-backed,
+/// cleared without releasing their pages and swapped between destinations, so
+/// without it the resident memory grows from count to count. TriPoll's drivers
+/// count once per communicator.
 class TripollAlgorithm final : public AbstractAlgorithm {
 public:
   using undirected_type = tripoll::undirected_graph<std::uint64_t, bool, bool>;
@@ -83,7 +89,12 @@ public:
     input = kagen::Graph{};
   }
 
-  void reset() override { triangle_count_ = 0; }
+  void reset() override {
+    triangle_count_ = 0;
+    // Collective: frees all of YGM's buffers and posts fresh receives, keeping
+    // its MPI communicators.
+    ygm_->reset();
+  }
 
   void run() override {
     local_triangles = 0;
