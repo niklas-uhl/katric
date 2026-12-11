@@ -1,7 +1,9 @@
 # GRAPE in the final batch (notes/final-batch.md, 2026-12-09): 1 rank per node with 48 threads, its intended
 # configuration; published setting, plus --grape-local-vertex-map (GRAPE's own loader, no O(n) vertex map; slower
-# on RHG in the second look, 63.7 vs 27.2 s, but the O(n) map may not fit at scale). KaGen's graph depends on the
-# rank count, so KaTric runs at the same rank count as the count control (1 iteration).
+# on RHG in the second look, 63.7 vs 27.2 s, but the O(n) map may not fit at scale). No KaTric count control (it ran
+# single-threaded here and timed out on the large inputs): the real-world counts are known, GRAPE's two arms check each
+# other, and its counts were verified in verify-competitors-grape. Needs the adapter that undoes libgomp's pinning of
+# the initial thread (before it, all of GRAPE's threads shared one core: grape-affinity-check).
 # 5 iterations with --max-iteration-time 600 (the same rule as KaTric's final suites): the first is warm-up and not
 # reported; a run with an iteration over 600 s stops there and counts as a timeout (exit 3). Per-run limit 1h
 # (input + 5 x 600 s; only catches hangs). Inputs: final-weak, final-real-world and final-graph500 instances.
@@ -24,7 +26,4 @@ config:
   - algorithm: grape
     grape-local-vertex-map: [false, true]
     iterations: 5
-    max-iteration-time: 600
-  - algorithm: katric
-    iterations: 1
     max-iteration-time: 600
