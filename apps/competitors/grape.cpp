@@ -18,6 +18,12 @@
 
 #include "katric/config.h"
 
+#include <omp.h>
+#if defined(__linux__)
+#include <pthread.h>
+#include <sched.h>
+#endif
+
 #include <grape/fragment/basic_fragment_loader.h>
 #include <grape/fragment/basic_local_fragment_loader.h>
 #include <grape/fragment/immutable_edgecut_fragment.h>
@@ -39,6 +45,39 @@ using fragment_t =
 /// could overflow)
 using app_t = grape::LCCOpt<fragment_t, std::uint64_t>;
 using worker_t = app_t::worker_t;
+
+/// With OMP_PROC_BIND or OMP_PLACES set (the cluster templates set both),
+/// libgomp's constructor pins the initial thread to its first place, i.e. one
+/// core, before main runs. GRAPE's worker and message threads are std::threads
+/// created later from this thread without an affinity of their own
+/// (MultiProcessSpec(..., false), as published), so they inherit that one core:
+/// measured on SuperMUC, live-journal on one node, `counting` 13.2 s pinned vs
+/// 0.66 s unpinned. Give the calling thread back the union of the places, which
+/// libgomp built from the mask it started with (the rank's pinning domain).
+/// Without places (no binding) nothing was pinned and nothing changes.
+void unpin_from_libgomp_place() {
+#if defined(__linux__)
+  int const places = omp_get_num_places();
+  if (places <= 0) {
+    return;
+  }
+  cpu_set_t cpus;
+  CPU_ZERO(&cpus);
+  for (int place = 0; place < places; ++place) {
+    std::vector<int> ids(
+        static_cast<std::size_t>(omp_get_place_num_procs(place)));
+    omp_get_place_proc_ids(place, ids.data());
+    for (int const id : ids) {
+      CPU_SET(id, &cpus);
+    }
+  }
+  if (pthread_setaffinity_np(pthread_self(), sizeof(cpus), &cpus) != 0) {
+    throw std::runtime_error(
+        "--algorithm grape: could not undo libgomp's "
+        "pinning of the initial thread");
+  }
+#endif
+}
 
 /// The native input is what GRAPE's vertex and edge file readers hand its
 /// loader for an undirected graph: on each rank some vertex ids and some
@@ -78,6 +117,8 @@ public:
     }
     // As GRAPE's driver (run_app.cc): a fatal signal prints a stack trace
     google::InstallFailureSignalHandler();
+    // before GRAPE creates any thread (worker Init in run())
+    unpin_from_libgomp_place();
     comm_spec_.Init(MPI_COMM_WORLD);
     engine_spec_ = grape::MultiProcessSpec(comm_spec_, false);
     if (conf.grape_threads > 0) {
