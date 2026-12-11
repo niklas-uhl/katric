@@ -1,0 +1,33 @@
+# Do GRAPE's 48 threads share one core? The SuperMUC command template sets OMP_PLACES=cores OMP_PROC_BIND=close; the
+# binary links libgomp (-fopenmp), whose constructor then pins the initial thread to the first place, and GRAPE's
+# std::threads (MultiProcessSpec without affinity) inherit that mask. Arm 1 runs with the template's environment (as
+# final-competitors-grape), arm 2 turns libgomp's binding off: OMP_PROC_BIND=false, and OMP_PLACES empty, since a
+# parsed OMP_PLACES alone turns binding back on (libgomp warns about the empty value). 1 node, no network, so the
+# arms differ only in where the threads run. Expected if the threads share one core: arm 2 many times faster in
+# region `counting`. Count: 177820130.
+#   just run-supermuc-experiment grape-affinity-check --max-cores 48 --test
+name: grape-affinity-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: grape-threads
+ncores: node-size-pow2
+threads_per_rank: [48]
+time_limit: 10m
+graphs:
+  - generator: kagen
+    type: file
+    graph_name: live-journal
+    root: ${WORK_pn72pu}/graphs
+    filename: snap/com-lj.ungraph.parhip
+    input_format: parhip
+    distribution: balance-edges
+config:
+  - algorithm: grape
+    iterations: 2
+    max-iteration-time: 300
+  - algorithm: grape
+    iterations: 2
+    max-iteration-time: 300
+    ENV:
+      OMP_PROC_BIND: "false"
+      OMP_PLACES: ""
