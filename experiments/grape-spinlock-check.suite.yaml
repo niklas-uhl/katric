@@ -1,0 +1,25 @@
+# Does GRAPE count correctly with its SpinLock fixed (unlock with memory_order_release; the lock guards the message
+# buffer pool shared by all threads)? RHG 2^16 vertices / 2^20 edges per core with the local vertex map: in
+# final-competitors-grape (old lock) this input failed at 32, 64 and 128 nodes, with a wrong count in iteration 1 at 32
+# and 64 nodes. Same options as there, so the same graph. Correct count on 32 ranks: 12613783630. One run on 32 nodes.
+#   just run-supermuc-experiment grape-spinlock-check --cores 1536
+name: grape-spinlock-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: grape-threads
+ncores: node-size-pow2
+threads_per_rank: [48]
+time_limit: 15m
+graphs:
+  - generator: kagen
+    type: rhg
+    N: 16
+    M: 20
+    gamma: 2.8
+    seed: 28475421
+    scale_weak: true
+config:
+  - algorithm: grape
+    grape-local-vertex-map: true
+    iterations: 2
+    max-iteration-time: 300

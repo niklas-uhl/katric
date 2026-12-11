@@ -294,7 +294,7 @@ if(KATRIC_COMPETITOR_GRAPE)
   FetchContent_Declare(
     grape
     GIT_REPOSITORY https://github.com/niklas-uhl/libgrape-lite
-    GIT_TAG e9385aa5315099bfbb303ec4b1b69ce4183ff50f # katric (on alibaba/libgrape-lite master beaa6e8)
+    GIT_TAG 3e7adfe6e3ccdf5ab9e3bfd682ba8374ffeddf85 # fix/spinlock-release (katric, on alibaba/libgrape-lite master beaa6e8)
     SYSTEM EXCLUDE_FROM_ALL)
   FetchContent_MakeAvailable(grape)
 endif()
