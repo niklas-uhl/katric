@@ -7,7 +7,7 @@
 # Configurations (DiTriC, current defaults, direct, grid degree exchange): diagnostics (1 iteration); 4 / 16 / 32 KiB
 # buffers (2 iterations, read the second). Inputs: twitter and uk-2007-05 from edge-weight-check.
 # Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
-#   just run-supermuc-experiment pull-check --cores 576 --pack-jobs --pack-name pull-check --max-job-time 30m
+#   just run-supermuc-experiment pull-check --cores 576 --pack-jobs --pack-name pull-check --max-job-time 30m --test
 name: pull-check
 executable: apps/katric
 output_path_option_name: caliper-output

@@ -14,7 +14,7 @@
 # Inputs: edge-weight-check (scrambled R-MAT N16 weak, RHG weak, twitter, uk-2007-05) and Graph500 scale 26.
 # Limits: queue-check at 576 took 12-24 s per run with the defaults; no rebalancing (paper) is slower on twitter / R-MAT.
 # Build: exp/send-diagnostics in its own build dir (the final batch's binaries stay). Test partition, packed into 2 jobs:
-#   just run-supermuc-experiment send-diagnostics --cores 576 --pack-jobs --pack-name send-diagnostics --max-job-time 30m
+#   just run-supermuc-experiment send-diagnostics --cores 576 --pack-jobs --pack-name send-diagnostics --max-job-time 30m --test
 name: send-diagnostics
 executable: apps/katric
 output_path_option_name: caliper-output

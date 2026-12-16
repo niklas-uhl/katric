@@ -3,7 +3,7 @@
 # intersection was never compared with hybrid on R-MAT. DiTriC, current defaults, direct, grid degree exchange; merge
 # vs hybrid, 2 iterations (read the second). Inputs: R-MAT N16 weak (edge-weight-check) and Graph500 scale 26.
 # Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
-#   just run-supermuc-experiment rmat-intersection --cores 576 --pack-jobs --pack-name rmat-intersection --max-job-time 30m
+#   just run-supermuc-experiment rmat-intersection --cores 576 --pack-jobs --pack-name rmat-intersection --max-job-time 30m --test
 name: rmat-intersection
 executable: apps/katric
 output_path_option_name: caliper-output
