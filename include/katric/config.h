@@ -193,7 +193,9 @@ struct Config {
   std::size_t binary_intersection_cutoff = 1000;
   double hybrid_cutoff_scale = 1.0;
 
-  GhostExchangeMode degree_exchange = GhostExchangeMode::sparse;
+  /// grid: equal to dense up to 1536 cores and ahead on GNM at 3072; sparse (NBX)
+  /// lost from 1536 cores without locality (GNM at 3072: 1.58 vs 0.51 s dense)
+  GhostExchangeMode degree_exchange = GhostExchangeMode::grid;
 
   // Competitors (only used with their --algorithm)
   TricVariant tric_variant = TricVariant::plain;

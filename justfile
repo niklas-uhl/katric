@@ -6,7 +6,7 @@ set dotenv-load := true
 export KATRIC_DIR := justfile_directory()
 
 # kaval main
-kaval_rev := "d48044655444230ef84aaeea732e44368b598577"  # kaval main (merge of #38, --runs-file)
+kaval_rev := "faf059d0e69e35e086020d9368a67c692f5f9bbd"  # kaval main (merge of #39: time-limit maps, input_settings)
 
 kaval := "uv run kaval/run-experiments.py --search-dirs ./experiments"
 

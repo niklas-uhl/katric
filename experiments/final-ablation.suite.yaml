@@ -1,0 +1,89 @@
+# Ablation of final-new's settings against the paper's settings (final-paper), at 768 and 6144 cores,
+# DiTriC and CETRIC, direct policy (grid in final-paper / final-new). One change at a time on top of the paper:
+#   trimming:  message trimming
+#   lb:        primary load balancing (IDPD with the current rebalance threshold, pre-check and edge weight)
+#   grid:      grid degree exchange (the paper: dense)
+# plus the defaults with --overlap-local-phase (opt-in; mixed in single runs: -7 % uk-2007-05 at 576, +2.5 % twitter).
+# Same inputs and limits as final-paper.
+#   just run-supermuc-experiment final-ablation --cores 768 6144 --pack-jobs --pack-name final-ablation --max-job-time 2h --copy-binary
+name: final-ablation
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: final-weak
+  - import: final-real-world
+  - import: final-graph500
+input_settings:
+  # weak scaling (per-core size fixed)
+  typergg2d_seed: {time_limit: 3m}
+  typergg2d_permute1: {time_limit: {48: 5m, 3072: 6m, 12288: 8m}}
+  n18_m22_typerhg_gamma28_seed: {time_limit: {48: 4m, 3072: 6m, 12288: 10m}}
+  typerhg_gamma28_permute1: {time_limit: {48: 5m, 3072: 8m, 12288: 12m}}
+  rhg_n16: {time_limit: {48: 3m, 6144: 4m}}
+  gnm: {time_limit: {48: 3m, 3072: 4m, 12288: 6m}}
+  rmat_n16: {time_limit: {48: 3m, 384: 4m, 768: 5m, 1536: 7m, 3072: 12m, 6144: 20m, 12288: 40m}}
+  # real-world, strong scaling
+  europe-osm: {time_limit: 3m}
+  usa: {time_limit: 3m}
+  live-journal: {time_limit: 3m}
+  orkut: {time_limit: 5m}
+  webbase: {time_limit: {96: 10m, 384: 5m}, min_cores: 96}
+  friendster: {time_limit: {192: 15m, 384: 10m, 768: 6m, 12288: 8m}, min_cores: 192}
+  twitter: {time_limit: {192: 40m, 384: 20m, 768: 12m, 3072: 10m}, min_cores: 192}
+  uk-2007: {time_limit: {384: 20m, 768: 12m, 1536: 10m}, min_cores: 384}
+  # Graph500, fixed size
+  rmat_n26: {time_limit: {96: 30m, 192: 15m, 384: 8m, 768: 5m, 6144: 8m, 12288: 15m}, min_cores: 96}
+  rmat_n28: {time_limit: {384: 30m, 768: 18m, 1536: 10m, 3072: 8m, 6144: 12m, 12288: 20m}, min_cores: 384}
+config:
+  # paper + trimming
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: dense
+    primary-cost-function: none
+    threshold: local-nodes
+    threshold-scale: 1.0
+    local-degree-of-parallelism: 2
+    global-degree-of-parallelism: 2
+    intersection-method: merge
+    iterations: 5
+    max-iteration-time: 600
+  # paper + load balancing (current defaults of the load balancing)
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: dense
+    no-message-trimming: true
+    threshold: local-nodes
+    threshold-scale: 1.0
+    local-degree-of-parallelism: 2
+    global-degree-of-parallelism: 2
+    intersection-method: merge
+    iterations: 5
+    max-iteration-time: 600
+  # paper + grid degree exchange
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: none
+    no-message-trimming: true
+    threshold: local-nodes
+    threshold-scale: 1.0
+    local-degree-of-parallelism: 2
+    global-degree-of-parallelism: 2
+    intersection-method: merge
+    iterations: 5
+    max-iteration-time: 600
+  # final-new's settings + overlap of the local and the global phase
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: grid
+    overlap-local-phase: true
+    iterations: 5
+    max-iteration-time: 600

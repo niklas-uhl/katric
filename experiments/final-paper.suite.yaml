@@ -1,0 +1,60 @@
+# The paper's KaTric configurations on BriefKAsten, final batch (notes/final-batch.md): DiTriC and CETRIC
+# (contraction), each with the direct and the grid policy, with the paper's settings: no primary load balancing, no
+# message trimming, merge intersection, dense degree exchange, local-nodes threshold. Only the message queue differs
+# from paper-weak-scaling / paper-real-world (BriefKAsten v0.6.0 instead of --message-queue legacy;
+# final-paper-legacy runs the legacy queue at two core counts).
+# Inputs: the competitors' (final-weak, final-real-world, final-graph500), so these runs are also the KaTric reference
+# for the competitor comparison (same graphs at the same rank counts).
+# 5 iterations with --max-iteration-time 600, as final-competitors: the first is warm-up and not reported.
+# Per-run limits from KaTric's times in the December runs, about 2x the expected input + 5 iterations
+# (no load balancing costs up to 2x on skewed graphs: twitter 144 cores 245 vs 119 s with IDPD).
+# min_cores: below, the graph does not fit (~60 B per directed edge, ~1.9 GB per rank).
+# Packed per node count into jobs of at most 2 h (~600 runs: 19 micro + 18 general jobs; with 30 min, 142 jobs exceed
+# the per-user limits). Jobs end when their runs do, mostly well before the sum of the limits.
+#   just run-supermuc-experiment final-paper --max-cores 12288 --pack-jobs --pack-name final-paper --max-job-time 2h
+name: final-paper
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: final-weak
+  - import: final-real-world
+  - import: final-graph500
+input_settings:
+  # weak scaling (per-core size fixed)
+  typergg2d_seed: {time_limit: 3m}
+  typergg2d_permute1: {time_limit: {48: 5m, 3072: 6m, 12288: 8m}}
+  n18_m22_typerhg_gamma28_seed: {time_limit: {48: 4m, 3072: 6m, 12288: 10m}}
+  typerhg_gamma28_permute1: {time_limit: {48: 5m, 3072: 8m, 12288: 12m}}
+  rhg_n16: {time_limit: {48: 3m, 6144: 4m}}
+  gnm: {time_limit: {48: 3m, 3072: 4m, 12288: 6m}}
+  rmat_n16: {time_limit: {48: 3m, 384: 4m, 768: 5m, 1536: 7m, 3072: 12m, 6144: 20m, 12288: 40m}}
+  # real-world, strong scaling
+  europe-osm: {time_limit: 3m}
+  usa: {time_limit: 3m}
+  live-journal: {time_limit: 3m}
+  orkut: {time_limit: 5m}
+  webbase: {time_limit: {96: 10m, 384: 5m}, min_cores: 96}
+  friendster: {time_limit: {192: 15m, 384: 10m, 768: 6m, 12288: 8m}, min_cores: 192}
+  twitter: {time_limit: {192: 40m, 384: 20m, 768: 12m, 3072: 10m}, min_cores: 192}
+  uk-2007: {time_limit: {384: 20m, 768: 12m, 1536: 10m}, min_cores: 384}
+  # Graph500, fixed size
+  rmat_n26: {time_limit: {96: 30m, 192: 15m, 384: 8m, 768: 5m, 6144: 8m, 12288: 15m}, min_cores: 96}
+  rmat_n28: {time_limit: {384: 30m, 768: 18m, 1536: 10m, 3072: 8m, 6144: 12m, 12288: 20m}, min_cores: 384}
+config:
+  - algorithm: katric
+    contraction: [false, true]
+    threshold: local-nodes
+    threshold-scale: 1.0
+    local-degree-of-parallelism: 2
+    global-degree-of-parallelism: 2
+    degree-exchange: dense
+    communication-policy: [new, grid]
+    primary-cost-function: none
+    no-message-trimming: true
+    intersection-method: merge
+    iterations: 5
+    max-iteration-time: 600
