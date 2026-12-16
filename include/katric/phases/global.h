@@ -87,6 +87,12 @@ struct HandleDiagnostics {
   /// With trimming: the entries of the targets' N+(u) above the message's
   /// largest key (degree, id), which a merge in key order would never read.
   std::size_t above_max_key = 0;
+  /// Per intersection the shorter of the message and the target's N+(u): the
+  /// elements an intersection scanning the shorter side (probing a kept set
+  /// of the other) would touch, against steps_local.
+  std::size_t min_side = 0;
+  std::size_t hashed_messages = 0;
+  std::size_t merged_messages = 0;
   std::vector<std::uint32_t> hits;
 
   /// Adds the counters to the open Caliper region (`G`: d+(u) of the targets).
@@ -102,6 +108,9 @@ struct HandleDiagnostics {
     add("intersect_steps_local", steps_local);
     add("intersect_steps_received", steps_received);
     add("local_above_max_key", above_max_key);
+    add("min_side_work", min_side);
+    add("hashed_messages", hashed_messages);
+    add("merged_messages", merged_messages);
     // the local side once per distinct target (the work with each N+(u)
     // scanned once), against wedge_checks (once per intersection)
     std::uint64_t distinct = 0;
@@ -181,7 +190,18 @@ inline void process_message(graph::Graph const& G,
   KASSERT(std::ranges::is_sorted(entries));
   // `--intersection-method hash`: the message is hashed once, at its first
   // target, and every target's N+(u) is probed against it
-  bool const hash = conf.intersection_method == IntersectionMethod::hash;
+  bool hash = conf.intersection_method == IntersectionMethod::hash;
+  if (conf.intersection_method == IntersectionMethod::hash_multi) {
+    // `hash-multi`: hash only if at least two targets share the message
+    std::size_t targets = 0;
+    for (graph::VertexId const u_global : entries) {
+      if (G.is_local_id(u_global) &&
+          !G.global_neighbors(G.handle(u_global)).empty() && ++targets == 2) {
+        hash = true;
+        break;
+      }
+    }
+  }
   bool hashed = false;
   auto& set = thread_hash_set();
   for (graph::VertexId const u_global : entries) {
@@ -215,7 +235,10 @@ inline void process_message(graph::Graph const& G,
       set.probe(u_neighbors, on_triangle);
       steps.left = u_neighbors.size();
     } else {
-      steps = intersection(u_neighbors, entries, on_triangle, conf);
+      // hash-multi with a single target: merge
+      steps = conf.intersection_method == IntersectionMethod::hash_multi
+                  ? merge_intersection(u_neighbors, entries, on_triangle)
+                  : intersection(u_neighbors, entries, on_triangle, conf);
     }
     if (diagnostics != nullptr) {
       diagnostics->intersect_time += clock::now() - start;
@@ -223,6 +246,7 @@ inline void process_message(graph::Graph const& G,
       diagnostics->steps_local += steps.left;
       diagnostics->steps_received += steps.right;
       diagnostics->hits[G.to_local_index(u)]++;
+      diagnostics->min_side += std::min(entries.size(), u_neighbors.size());
       if (max_key_appended) {
         auto const degrees = G.global_neighbor_degrees(u);
         for (std::size_t i = 0; i < u_neighbors.size(); ++i) {
@@ -236,6 +260,9 @@ inline void process_message(graph::Graph const& G,
   }
   if (hashed) {
     set.clear(entries);
+  }
+  if (diagnostics != nullptr) {
+    (hashed ? diagnostics->hashed_messages : diagnostics->merged_messages)++;
   }
 }
 

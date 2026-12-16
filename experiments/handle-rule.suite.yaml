@@ -1,0 +1,39 @@
+# Follow-up of handle-filter_26_12_16: hash won on R-MAT / twitter / uk (-7 / -7 / -14 %) but lost 2-5 % on the short
+# messages of permuted rgg2d / RHG and GNM (its fill and clear per message). hash-multi hashes a message only if two
+# or more local targets share it, merges otherwise. Timing runs without diagnostics (their extra scan inflated
+# handle-filter's times): merge, hash, hash-multi, 2 iterations (read the second). One diagnostics run per input
+# (hash-multi, 1 iteration): hashed_messages / merged_messages, and min_side_work = sum per intersection of
+# min(|message|, d+(u)), against wedge_checks: the most a K3-style "scan the shorter side, probe a kept set of the
+# other" could save (laptop 8 ranks: R-MAT 0.51, permuted rgg2d 0.87).
+# Inputs: permuted rgg2d and RHG (2^18 / 2^22 per core), GNM, R-MAT N16, twitter, uk-2007-05. DiTriC, current
+# defaults, direct, grid degree exchange.
+# Build: exp/send-diagnostics in its own build dir. Test partition:
+#   just run-supermuc-experiment handle-rule --cores 576 --pack-jobs --pack-name handle-rule --max-job-time 30m --test
+name: handle-rule
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: final-weak
+  - import: edge-weight-check
+input_settings:
+  rhg_n16: {min_cores: 100000}
+  typergg2d_seed: {min_cores: 100000}
+  n18_m22_typerhg_gamma28_seed: {min_cores: 100000}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: [merge, hash, hash-multi]
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    handle-diagnostics: true
+    iterations: 1

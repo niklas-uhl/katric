@@ -42,13 +42,16 @@ enum class Threshold { local_nodes, local_edges, none };
 /// results instead of branches. hash: the global phase hashes each received
 /// message once and probes every target's N+(u) against it (as Tom2D hashes
 /// one list and streams its neighbors' lists); the local phase merges.
+/// hash-multi: hash a message only if it has at least two local targets with
+/// out-neighbors (the hash's fill and clear amortized), merge otherwise.
 enum class IntersectionMethod {
   merge,
   binary_search,
   binary,
   hybrid,
   merge_branchless,
-  hash
+  hash,
+  hash_multi
 };
 enum class TaskPoolType { std_thread, task_group };
 /// The cost of a vertex for the primary load balancing,
@@ -85,9 +88,9 @@ enum class CommunicationPolicy {
 /// The message queue of the global phase, `--message-queue`
 /// (notes/briefkasten-migration.md).
 enum class MessageQueue {
-  legacy,       ///< the old message-queue: one global threshold (`--threshold`),
-                ///< flushes every buffer on overflow; grid through katric's
-                ///< own adaptor. Kept for reproducing earlier results.
+  legacy,  ///< the old message-queue: one global threshold (`--threshold`),
+           ///< flushes every buffer on overflow; grid through katric's
+           ///< own adaptor. Kept for reproducing earlier results.
   briefkasten,  ///< BriefKAsten: a capacity per destination buffer
                 ///< (`--buffer-size`), bounded outstanding sends, credit-based
                 ///< flow control, its own grid indirection
@@ -102,7 +105,16 @@ enum class Receiver {
 /// What runs, `--algorithm`: KaTric, or a competitor behind the same
 /// interface (apps/competitors/, each only with its CMake option
 /// KATRIC_COMPETITOR_<NAME>, notes/competitors.md).
-enum class Algorithm { katric, tric, havoqgt, xxtric, lcc, tripoll, tom2d, grape };
+enum class Algorithm {
+  katric,
+  tric,
+  havoqgt,
+  xxtric,
+  lcc,
+  tripoll,
+  tom2d,
+  grape
+};
 /// TriC's counting variant, `--tric-variant`: the classes from TriC's main.cpp
 /// (plain is its default build, buffered is `-DAGGR_BUFR`, hash2 is
 /// `-DAGGR_HASH2`, inrecv is `-DAGGR_BUFR_INRECV`).
@@ -155,8 +167,8 @@ struct Config {
   /// sends in the global phase (N+(v) to each of the dest(v) ranks holding a
   /// cut out-neighbor, under the input's distribution; without trimming), with
   /// w the cost of a sent element in intersected elements
-  /// (`--primary-send-weight`; uk-2007-05 at 576: ~15 ns vs ~2.5-3.5 ns, so ~5).
-  /// 0 = IDPD alone
+  /// (`--primary-send-weight`; uk-2007-05 at 576: ~15 ns vs ~2.5-3.5 ns, so
+  /// ~5). 0 = IDPD alone
   double primary_send_weight = 0.0;
   /// Log the peak RSS (max, avg, rank of the max) after each phase
   /// (`--log-memory`, katric/memory_log.h)
@@ -204,8 +216,9 @@ struct Config {
   std::size_t binary_intersection_cutoff = 1000;
   double hybrid_cutoff_scale = 1.0;
 
-  /// grid: equal to dense up to 1536 cores and ahead on GNM at 3072; sparse (NBX)
-  /// lost from 1536 cores without locality (GNM at 3072: 1.58 vs 0.51 s dense)
+  /// grid: equal to dense up to 1536 cores and ahead on GNM at 3072; sparse
+  /// (NBX) lost from 1536 cores without locality (GNM at 3072: 1.58 vs 0.51 s
+  /// dense)
   GhostExchangeMode degree_exchange = GhostExchangeMode::grid;
 
   // Competitors (only used with their --algorithm)
@@ -231,7 +244,8 @@ struct Config {
   /// the number of ghost entries, i.e. no cap
   std::int64_t xxtric_buffer_size = -1;
   /// xxtric: the neighbour id ranges of the ghosts from their owners instead
-  /// of the allreduce of all 2n ranges onto every rank (as --tric-sparse-ranges)
+  /// of the allreduce of all 2n ranges onto every rank (as
+  /// --tric-sparse-ranges)
   bool xxtric_sparse_ranges = false;
   /// LCC: bytes per rank for CLaMPI's RMA caches (LCC hard-coded 8 GiB). No
   /// effect, as published (CLaMPI read its sizes before LCC sets them),
@@ -279,8 +293,9 @@ struct Config {
   /// global ids until the global phase ends (+8 B per out-edge).
   bool overlap_local_phase = false;
   /// With `--overlap-local-phase`: poll after this many intersected elements
-  /// of the local phase (`--overlap-poll-work`; ~2.5 ns each on SuperMUC; 4 local
-  /// ranks: every 1024 or 16384 elements let the senders stall, 64-256 not)
+  /// of the local phase (`--overlap-poll-work`; ~2.5 ns each on SuperMUC; 4
+  /// local ranks: every 1024 or 16384 elements let the senders stall, 64-256
+  /// not)
   std::int64_t overlap_poll_work = 256;
   /// Global phase: time the intersections, count the elements they touch and
   /// how often each local vertex is a target (`--handle-diagnostics`;
