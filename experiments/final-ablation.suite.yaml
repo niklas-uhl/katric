@@ -1,8 +1,8 @@
-# Ablation of the current defaults (final-new) against the paper's settings (final-paper), at 768 and 6144 cores,
+# Ablation of final-new's settings against the paper's settings (final-paper), at 768 and 6144 cores,
 # DiTriC and CETRIC, direct policy (grid in final-paper / final-new). One change at a time on top of the paper:
 #   trimming:  message trimming
 #   lb:        primary load balancing (IDPD with the current rebalance threshold, pre-check and edge weight)
-#   sparse:    sparse degree exchange
+#   grid:      grid degree exchange (the paper: dense)
 # plus the defaults with --overlap-local-phase (opt-in; mixed in single runs: -7 % uk-2007-05 at 576, +2.5 % twitter).
 # Same inputs and limits as final-paper.
 #   just run-supermuc-experiment final-ablation --cores 768 6144 --pack-jobs --pack-name final-ablation --max-job-time 2h --copy-binary
@@ -65,11 +65,11 @@ config:
     intersection-method: merge
     iterations: 5
     max-iteration-time: 600
-  # paper + sparse degree exchange
+  # paper + grid degree exchange
   - algorithm: katric
     contraction: [false, true]
     communication-policy: direct
-    degree-exchange: sparse
+    degree-exchange: grid
     primary-cost-function: none
     no-message-trimming: true
     threshold: local-nodes
@@ -79,10 +79,11 @@ config:
     intersection-method: merge
     iterations: 5
     max-iteration-time: 600
-  # current defaults + overlap of the local and the global phase
+  # final-new's settings + overlap of the local and the global phase
   - algorithm: katric
     contraction: [false, true]
     communication-policy: direct
+    degree-exchange: grid
     overlap-local-phase: true
     iterations: 5
     max-iteration-time: 600

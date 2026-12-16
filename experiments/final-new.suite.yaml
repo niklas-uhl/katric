@@ -1,7 +1,9 @@
 # KaTric with its current defaults, final batch (notes/final-batch.md): DiTriC and CETRIC (contraction), each with the
 # direct and the grid policy. Against the paper's settings (final-paper) the defaults add primary load balancing
-# (IDPD, rebalance only above 1.5x the achievable balance, degree-bound pre-check, edge weight 0.25), message
-# trimming and the sparse degree exchange; final-ablation separates them. BriefKAsten v0.6.0 defaults.
+# (IDPD, rebalance only above 1.5x the achievable balance, degree-bound pre-check, edge weight 0.25) and message
+# trimming; the degree exchange is the grid all-to-all (not the default sparse NBX, which lost from 1536 cores
+# without locality: GNM 1.58 vs 0.51 s dense at 3072; grid = dense up to 1536, ahead on GNM at 3072).
+# final-ablation separates them. BriefKAsten v0.6.0 defaults.
 # Same inputs, core counts, iterations and limits as final-paper (the limits assume no load balancing, so they are
 # generous here).
 # Packed per node count into jobs of at most 2 h, as final-paper:
@@ -42,5 +44,6 @@ config:
   - algorithm: katric
     contraction: [false, true]
     communication-policy: [direct, grid]
+    degree-exchange: grid
     iterations: 5
     max-iteration-time: 600
