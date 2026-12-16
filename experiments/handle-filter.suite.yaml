@@ -1,0 +1,32 @@
+# Two checks on the global phase's handling (handle-cost_26_12_16: ~5 ns per element for merge, branchless and hash
+# alike, dominated by reading the targets' N+(u)).
+# (1) Can the targets' lists be cut? local_above_max_key counts the entries of N+(u) above the message's largest key
+#     (degree, id): a merge with both lists in key order would stop before them. Laptop, 8 ranks: R-MAT 4 %, RHG 12 %,
+#     rgg2d 20 % of the local steps.
+# (2) Is hash safe as the default? merge vs hash where messages are short (permuted rgg2d, RHG, GNM), next to R-MAT,
+#     twitter and uk.
+# DiTriC, current defaults, direct, grid degree exchange, --handle-diagnostics (the sender appends two elements to
+# each message for (1)), 2 iterations (read the second).
+# Build: exp/send-diagnostics in its own build dir. Test partition:
+#   just run-supermuc-experiment handle-filter --cores 576 --pack-jobs --pack-name handle-filter --max-job-time 30m --test
+name: handle-filter
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: final-weak
+  - import: edge-weight-check
+input_settings:
+  rhg_n16: {min_cores: 100000}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: [merge, hash]
+    handle-diagnostics: true
+    iterations: 2

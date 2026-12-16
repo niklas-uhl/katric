@@ -84,6 +84,9 @@ struct HandleDiagnostics {
   std::size_t calls = 0;
   std::size_t steps_local = 0;
   std::size_t steps_received = 0;
+  /// With trimming: the entries of the targets' N+(u) above the message's
+  /// largest key (degree, id), which a merge in key order would never read.
+  std::size_t above_max_key = 0;
   std::vector<std::uint32_t> hits;
 
   /// Adds the counters to the open Caliper region (`G`: d+(u) of the targets).
@@ -98,6 +101,7 @@ struct HandleDiagnostics {
     add("intersect_calls", calls);
     add("intersect_steps_local", steps_local);
     add("intersect_steps_received", steps_received);
+    add("local_above_max_key", above_max_key);
     // the local side once per distinct target (the work with each N+(u)
     // scanned once), against wedge_checks (once per intersection)
     std::uint64_t distinct = 0;
@@ -165,7 +169,14 @@ inline void process_message(graph::Graph const& G,
                             HandleDiagnostics* diagnostics) {
   using clock = std::chrono::steady_clock;
   graph::VertexId const v = message.front();
-  auto const entries = message.subspan(1);
+  // `--handle-diagnostics` with trimming: the sender appended the entries'
+  // largest key (post_trimmed_messages)
+  bool const max_key_appended = diagnostics != nullptr && conf.message_trimming;
+  auto const entries = max_key_appended ? message.subspan(1, message.size() - 3)
+                                        : message.subspan(1);
+  auto const max_key =
+      max_key_appended ? std::pair(message[message.size() - 2], message.back())
+                       : std::pair(graph::VertexId{0}, graph::VertexId{0});
   KASSERT(!G.is_local_id(v));
   KASSERT(std::ranges::is_sorted(entries));
   // `--intersection-method hash`: the message is hashed once, at its first
@@ -212,6 +223,15 @@ inline void process_message(graph::Graph const& G,
       diagnostics->steps_local += steps.left;
       diagnostics->steps_received += steps.right;
       diagnostics->hits[G.to_local_index(u)]++;
+      if (max_key_appended) {
+        auto const degrees = G.global_neighbor_degrees(u);
+        for (std::size_t i = 0; i < u_neighbors.size(); ++i) {
+          if (std::pair(static_cast<graph::VertexId>(degrees[i]),
+                        u_neighbors[i]) > max_key) {
+            diagnostics->above_max_key++;
+          }
+        }
+      }
     }
   }
   if (hashed) {
@@ -247,7 +267,8 @@ void post_trimmed_messages(graph::Graph const& G,
                            std::vector<graph::VertexId>& message,
                            std::size_t& trimmed_entries,
                            std::size_t& dropped_messages,
-                           std::size_t& scanned_entries) {
+                           std::size_t& scanned_entries,
+                           bool append_max_key = false) {
   auto const neighbors = G.global_neighbors(v);
   auto const degrees = G.global_neighbor_degrees(v);
   auto const key = [&](std::size_t i) {
@@ -279,6 +300,16 @@ void post_trimmed_messages(graph::Graph const& G,
     // u_r itself is in the message; anything more comes after it
     if (message.size() > 2) {
       trimmed_entries += neighbors.size() + 1 - message.size();
+      if (append_max_key) {
+        // `--handle-diagnostics`: the largest key of the entries, (degree,
+        // id), for the receiver's filter count (see process_message)
+        auto last = first;
+        for (std::size_t i = 0; i < neighbors.size(); ++i) {
+          last = std::max(last, key(i));
+        }
+        message.push_back(static_cast<graph::VertexId>(last.first));
+        message.push_back(last.second);
+      }
       post(std::span<graph::VertexId const>(message), destination);
     } else {
       trimmed_entries += neighbors.size() + 1;
@@ -510,7 +541,8 @@ inline void global_phase(graph::Graph const& G,
         counters.skipped_nodes++;
       } else if (conf.message_trimming) {
         post_trimmed_messages(G, v, post, trimmed_message, trimmed_entries,
-                              dropped_messages, scanned_entries);
+                              dropped_messages, scanned_entries,
+                              conf.handle_diagnostics);
       } else {
         auto const message = make_message(G, v);
         // Once to each rank owning a head. The heads are ascending and the
