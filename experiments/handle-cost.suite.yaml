@@ -1,0 +1,36 @@
+# Where does the handling time go? Graph500 26 at 576 (rmat-send-cost_26_12_16): handle_ns 13.1 s of 24.1 s per rank,
+# ~5.3 ns per counted merge element, 78 % of the elements on the local side (the target's N+(u), merged again for
+# every message that targets u). Candidates: too many steps (the same N+(u) rescanned), cost per step (a branching
+# merge mispredicts; Tom2D probes a cache-resident hash table without branches), memory, overhead outside the merge.
+# --handle-diagnostics (global_phase counters): intersect_ns vs handle_ns, the elements the intersections actually
+# touched per side, distinct_target_work (each N+(u) once) vs wedge_checks, max_target_hits; post_handle_ns and the
+# full BriefKAsten counters are always on. Methods: merge (today), merge-branchless (same steps, no data-dependent
+# branches: tests the cost per step), hash (each message hashed once, every target's N+(u) probed against it, as
+# Tom2D). DiTriC, current defaults, direct, grid degree exchange, 2 iterations (read the second).
+# Inputs: R-MAT N16 weak, twitter, uk-2007-05 (edge-weight-check) and Graph500 scale 26.
+# Build: exp/send-diagnostics in its own build dir. Test partition, 2 jobs:
+#   just run-supermuc-experiment handle-cost --cores 576 --pack-jobs --pack-name handle-cost --max-job-time 30m --test
+name: handle-cost
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 3m
+graphs:
+  - import: edge-weight-check
+  - import: final-graph500
+input_settings:
+  rhg_n16: {min_cores: 100000}
+  rmat_n28: {min_cores: 100000}
+  rmat_n16: {time_limit: 2m}
+  rmat_n26: {time_limit: 3m}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: [merge, merge-branchless, hash]
+    handle-diagnostics: true
+    iterations: 2

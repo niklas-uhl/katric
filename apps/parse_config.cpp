@@ -141,6 +141,9 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "elements of the local phase")
       ->check(CLI::PositiveNumber);
 
+  app.add_flag("--handle-diagnostics", conf.handle_diagnostics,
+               "Global phase: time the intersections, count the elements "
+               "they touch and the targets' hits");
   app.add_flag("--send-diagnostics", conf.send_diagnostics,
                "Before preprocessing: what-if counters for the global phase's "
                "send imbalance (vertex concentration, direction per rank "

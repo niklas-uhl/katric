@@ -38,7 +38,18 @@ namespace katric {
 // Enum values are named after their command line spelling: `_` is written as
 // `-` (both are accepted).
 enum class Threshold { local_nodes, local_edges, none };
-enum class IntersectionMethod { merge, binary_search, binary, hybrid };
+/// `--intersection-method`. merge-branchless: the merge advancing by comparison
+/// results instead of branches. hash: the global phase hashes each received
+/// message once and probes every target's N+(u) against it (as Tom2D hashes
+/// one list and streams its neighbors' lists); the local phase merges.
+enum class IntersectionMethod {
+  merge,
+  binary_search,
+  binary,
+  hybrid,
+  merge_branchless,
+  hash
+};
 enum class TaskPoolType { std_thread, task_group };
 /// The cost of a vertex for the primary load balancing,
 /// `--primary-cost-function` (PATRIC's cost functions N, DPD and IDPD; `none`
@@ -271,6 +282,10 @@ struct Config {
   /// of the local phase (`--overlap-poll-work`; ~2.5 ns each on SuperMUC; 4 local
   /// ranks: every 1024 or 16384 elements let the senders stall, 64-256 not)
   std::int64_t overlap_poll_work = 256;
+  /// Global phase: time the intersections, count the elements they touch and
+  /// how often each local vertex is a target (`--handle-diagnostics`;
+  /// counters in `global_phase`, see global.h).
+  bool handle_diagnostics = false;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see
   /// katric/phases/send_diagnostics.h). Takes the degree exchange out of

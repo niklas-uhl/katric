@@ -16,14 +16,14 @@
 #include <utility>
 #include <vector>
 
+#include <message-queue/buffered_queue.h>
+#include <mpi.h>
+#include <sys/resource.h>
 #include <briefkasten/aggregators.hpp>
 #include <briefkasten/buffered_queue.hpp>
 #include <briefkasten/grid_indirection.hpp>
 #include <briefkasten/indirection.hpp>
 #include <briefkasten/queue_builder.hpp>
-#include <message-queue/buffered_queue.h>
-#include <mpi.h>
-#include <sys/resource.h>
 
 #include "kassert/kassert.hpp"
 #include "katric/caliper.h"
@@ -72,6 +72,50 @@ struct GlobalPhaseCounters {
   }
 };
 
+/// `--handle-diagnostics`: where the handler's time goes. `intersect_time` is
+/// the time inside the intersections (with `--intersection-method hash` also
+/// filling the message's hash set); the steps are the elements they touched:
+/// merges the positions consumed of the target's N+(u) (`local`) and of the
+/// message (`received`); hash the probes of N+(u) (`local`) and the inserts of
+/// the message, once per message (`received`). `hits` counts per local vertex
+/// how many intersections had it as the target.
+struct HandleDiagnostics {
+  std::chrono::steady_clock::duration intersect_time{};
+  std::size_t calls = 0;
+  std::size_t steps_local = 0;
+  std::size_t steps_received = 0;
+  std::vector<std::uint32_t> hits;
+
+  /// Adds the counters to the open Caliper region (`G`: d+(u) of the targets).
+  void report(graph::Graph const& G) const {
+    auto const add = [](char const* name, std::uint64_t value) {
+      profiling::counter_add(name, static_cast<std::int64_t>(value));
+    };
+    add("intersect_ns",
+        static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(intersect_time)
+                .count()));
+    add("intersect_calls", calls);
+    add("intersect_steps_local", steps_local);
+    add("intersect_steps_received", steps_received);
+    // the local side once per distinct target (the work with each N+(u)
+    // scanned once), against wedge_checks (once per intersection)
+    std::uint64_t distinct = 0;
+    std::uint64_t distinct_work = 0;
+    std::uint64_t max_hits = 0;
+    for (graph::VertexHandle const u : G.local_vertices()) {
+      std::uint32_t const h = hits[G.to_local_index(u)];
+      if (h > 0) {
+        ++distinct;
+        distinct_work += G.global_neighbors(u).size();
+        max_hits = std::max<std::uint64_t>(max_hits, h);
+      }
+    }
+    add("distinct_targets", distinct);
+    add("distinct_target_work", distinct_work);
+    add("max_target_hits", max_hits);
+  }
+};
 
 /// Separates the messages in the queue's buffers.
 constexpr graph::VertexId message_end =
@@ -117,17 +161,24 @@ inline void process_message(graph::Graph const& G,
                             Config const& conf,
                             std::span<graph::VertexId const> message,
                             GlobalPhaseCounters& counters,
-                            TriangleCounter& triangles) {
+                            TriangleCounter& triangles,
+                            HandleDiagnostics* diagnostics) {
+  using clock = std::chrono::steady_clock;
   graph::VertexId const v = message.front();
   auto const entries = message.subspan(1);
   KASSERT(!G.is_local_id(v));
   KASSERT(std::ranges::is_sorted(entries));
+  // `--intersection-method hash`: the message is hashed once, at its first
+  // target, and every target's N+(u) is probed against it
+  bool const hash = conf.intersection_method == IntersectionMethod::hash;
+  bool hashed = false;
+  auto& set = thread_hash_set();
   for (graph::VertexId const u_global : entries) {
     if (!G.is_local_id(u_global)) {
       continue;
     }
-    auto const u_neighbors =
-        G.global_neighbors(G.handle(u_global));
+    graph::VertexHandle const u = G.handle(u_global);
+    auto const u_neighbors = G.global_neighbors(u);
     // nothing to intersect (CETRIC: u has no cut edges)
     if (u_neighbors.empty()) {
       continue;
@@ -135,13 +186,36 @@ inline void process_message(graph::Graph const& G,
     // for the edge (v, u) we check the open wedges (v, u, w) for w in N+(u)
     counters.wedge_checks += u_neighbors.size();
     counters.intersection_size_global += entries.size() + u_neighbors.size();
-    intersection(
-        u_neighbors, entries,
-        [&](graph::VertexId w) {
-          counters.triangles++;
-          triangles.record(Triangle{v, u_global, w});
-        },
-        conf);
+    auto on_triangle = [&](graph::VertexId w) {
+      counters.triangles++;
+      triangles.record(Triangle{v, u_global, w});
+    };
+    clock::time_point start;
+    if (diagnostics != nullptr) {
+      start = clock::now();
+    }
+    IntersectionSteps steps;
+    if (hash) {
+      if (!hashed) {
+        set.fill(entries);
+        hashed = true;
+        steps.right = entries.size();
+      }
+      set.probe(u_neighbors, on_triangle);
+      steps.left = u_neighbors.size();
+    } else {
+      steps = intersection(u_neighbors, entries, on_triangle, conf);
+    }
+    if (diagnostics != nullptr) {
+      diagnostics->intersect_time += clock::now() - start;
+      diagnostics->calls++;
+      diagnostics->steps_local += steps.left;
+      diagnostics->steps_received += steps.right;
+      diagnostics->hits[G.to_local_index(u)]++;
+    }
+  }
+  if (hashed) {
+    set.clear(entries);
   }
 }
 
@@ -215,15 +289,16 @@ void post_trimmed_messages(graph::Graph const& G,
 }
 
 /// BriefKAsten's configuration from `--buffer-size`, `--request-slots`,
-/// `--flow-control`, `--credit-buffers`, `--credit-unit-*`. Everything else is BriefKAsten's default (a capacity per
-/// destination buffer, no global threshold, idle flush of every buffer on
-/// entering `terminate`).
+/// `--flow-control`, `--credit-buffers`, `--credit-unit-*`. Everything else is
+/// BriefKAsten's default (a capacity per destination buffer, no global
+/// threshold, idle flush of every buffer on entering `terminate`).
 inline auto briefkasten_config(Config const& conf) -> briefkasten::Config {
   briefkasten::Config config;
   config.local_threshold_bytes = conf.buffer_size;
   config.num_request_slots = conf.request_slots;
-  // messages larger than a buffer occur (a vertex's out-neighborhood: RMAT ~25 KB at 768 cores); BriefKAsten
-  // makes them opt-in, since the large-message receive costs every poll an extra probe
+  // messages larger than a buffer occur (a vertex's out-neighborhood: RMAT ~25
+  // KB at 768 cores); BriefKAsten makes them opt-in, since the large-message
+  // receive costs every poll an extra probe
   config.allow_large_messages = true;
   config.num_credit_buffers = conf.flow_control ? conf.credit_buffers : 0;
   config.credit_unit = conf.credit_unit_buffers
@@ -239,9 +314,8 @@ template <template <typename> typename Receiver>
 auto make_briefkasten_queue(MPI_Comm comm, briefkasten::Config const& config) {
   return briefkasten::BufferedMessageQueueBuilder<graph::VertexId>(comm, config)
       .with_merger(briefkasten::aggregation::EnvelopeSerializationMerger{})
-      .with_splitter(
-          briefkasten::aggregation::EnvelopeSerializationSplitter<
-              graph::VertexId>{})
+      .with_splitter(briefkasten::aggregation::EnvelopeSerializationSplitter<
+                     graph::VertexId>{})
       .template with_receiver<Receiver>()
       .build();
 }
@@ -270,14 +344,14 @@ void with_briefkasten_queue(graph::Graph const& G, Config const& conf, F&& f) {
   switch (conf.receiver) {
     case Receiver::persistent:
       with(make_briefkasten_queue<briefkasten::PersistentReceiver>(comm,
-                                                                    config));
+                                                                   config));
       break;
     case Receiver::probe:
       with(make_briefkasten_queue<briefkasten::ProbeReceiver>(comm, config));
       break;
     case Receiver::posted:
       with(make_briefkasten_queue<briefkasten::PrepostingReceiver>(comm,
-                                                                    config));
+                                                                   config));
       break;
   }
 }
@@ -315,23 +389,44 @@ void report_briefkasten_counters(Queue const& queue,
   add("termination_rounds", queue.num_termination_rounds());
   // the most buffers waiting for a send slot at once (use the max over ranks)
   add("peak_send_backlog", queue.peak_send_backlog());
-  // the proxy's reserve (buffers beyond the pool cap): most at once, the overdraft it allocated, and own posts
-  // that waited for it to drain (use the max over ranks)
+  // the proxy's reserve (buffers beyond the pool cap): most at once, the
+  // overdraft it allocated, and own posts that waited for it to drain (use the
+  // max over ranks)
   add("peak_reserve_buffers", queue.peak_reserve_buffers());
   add("redirect_overdraft", queue.redirect_overdraft());
   add("reserve_waits", queue.num_reserve_waits());
-  // aggregation buffers allocated at the end (the pool never frees one): the buffer memory, with the pool cap
+  // aggregation buffers allocated at the end (the pool never frees one): the
+  // buffer memory, with the pool cap
   add("allocated_buffers", queue.num_allocated_buffers());
   add("max_aggregation_buffers", queue.max_num_aggregation_buffers());
-  // the reserve bound of a proxy (with separate forwarding buffers, the default, only forwarded payload enters the
-  // reserve), to compare peak_reserve_buffers with
+  // the reserve bound of a proxy (with separate forwarding buffers, the
+  // default, only forwarded payload enters the reserve), to compare
+  // peak_reserve_buffers with
   add("redirect_pool_ceiling", queue.redirect_pool_ceiling());
   // forwarded buffers the termination drain left in place (no credit or slot)
   add("drain_forward_deferred", queue.num_drain_forward_deferred());
   // flow control at proxies: grants sent and withheld (retries included)
   add("grants_sent", queue.num_grants_sent());
+  add("grants_received", queue.num_grants_received());
+  // sends: posted at once / queued behind busy request slots; rejected for
+  // want of a slot and backlog room; spins for a slot in the overflow path
+  add("immediate_sends", queue.num_immediate_sends());
+  add("backlogged_sends", queue.num_backlogged_sends());
+  add("send_capacity_misses", queue.num_send_capacity_misses());
+  add("overflow_capacity_waits", queue.num_overflow_capacity_waits());
+  add("forced_flush_elements", queue.num_forced_flush_elements());
+  // receiving: re-arms, probes from inside a handler, the deepest nesting, and
+  // the probes that could not see (half-deaf / deaf) messages
+  add("receive_arms", queue.num_receive_arms());
+  add("nested_probes", queue.num_nested_probes());
+  add("max_probe_depth", queue.max_probe_depth());
+  add("half_deaf_probes", queue.num_half_deaf_probes());
+  add("deaf_probes", queue.num_deaf_probes());
+  add("terminate_calls", queue.num_terminate_calls());
+  add("termination_drains", queue.num_termination_drains());
   add("grants_withheld", queue.num_grants_withheld());
-  // peak resident set of the process so far (KiB on Linux), including what MPI buffered for unexpected messages
+  // peak resident set of the process so far (KiB on Linux), including what MPI
+  // buffered for unexpected messages
   rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
   add("peak_rss_kib", static_cast<std::size_t>(usage.ru_maxrss));
@@ -375,9 +470,16 @@ inline void global_phase(graph::Graph const& G,
   // the part of `send_time` spent in the queue's post call (outside the
   // handler); the rest of `send_time` builds the messages
   clock::duration post_time{};
+  clock::duration post_handle_time{};  // handled while a post waited
+  std::optional<HandleDiagnostics> diagnostics;
+  if (conf.handle_diagnostics) {
+    diagnostics.emplace();
+    diagnostics->hits.assign(G.num_local_vertices(), 0);
+  }
   auto on_message = [&](std::span<graph::VertexId const> message) {
     auto const start = clock::now();
-    process_message(G, conf, message, counters, triangles);
+    process_message(G, conf, message, counters, triangles,
+                    diagnostics ? &*diagnostics : nullptr);
     handle_time += clock::now() - start;
   };
   // message trimming: the message being built, and what was not sent
@@ -394,6 +496,7 @@ inline void global_phase(graph::Graph const& G,
       auto const handle_before = handle_time;
       queue_post(message, destination);
       post_time += (clock::now() - start) - (handle_time - handle_before);
+      post_handle_time += handle_time - handle_before;
     };
     auto send_start = clock::now();
     auto handle_before_send = handle_time;
@@ -426,13 +529,15 @@ inline void global_phase(graph::Graph const& G,
       }
       auto const poll_start = clock::now();
       auto const handle_before = handle_time;
-      send_time += (poll_start - send_start) - (handle_time - handle_before_send);
+      send_time +=
+          (poll_start - send_start) - (handle_time - handle_before_send);
       poll();
       send_start = clock::now();
       handle_before_send = handle_time;
       poll_time += (send_start - poll_start) - (handle_time - handle_before);
     }
-    send_time += (clock::now() - send_start) - (handle_time - handle_before_send);
+    send_time +=
+        (clock::now() - send_start) - (handle_time - handle_before_send);
     if (conf.overlap_local_phase) {
       auto const handle_before_local = handle_time;
       local_phase(G, conf, triangles, poll, conf.overlap_poll_work);
@@ -454,10 +559,8 @@ inline void global_phase(graph::Graph const& G,
     }
     auto base_queue = message_queue::make_buffered_queue<graph::VertexId>(
         Merger{}, Splitter{});
-    auto const on_legacy_message =
-        [&](std::span<graph::VertexId const> message, int /*sender*/) {
-          on_message(message);
-        };
+    auto const on_legacy_message = [&](std::span<graph::VertexId const> message,
+                                       int /*sender*/) { on_message(message); };
     // `--communication-policy`: direct or through katric's 2D grid adaptor
     auto const run = [&](auto& queue) -> void {
       queue.set_threshold(threshold);
@@ -468,11 +571,10 @@ inline void global_phase(graph::Graph const& G,
           [&] { queue.poll(on_legacy_message); },
           [&] { queue.terminate(on_legacy_message); });
       auto const& stats = queue.stats();
-      profiling::MessageStatistics{
-          .sent_messages = stats.sent_messages,
-          .received_messages = stats.received_messages,
-          .send_volume = stats.send_volume,
-          .receive_volume = stats.receive_volume}
+      profiling::MessageStatistics{.sent_messages = stats.sent_messages,
+                                   .received_messages = stats.received_messages,
+                                   .send_volume = stats.send_volume,
+                                   .receive_volume = stats.receive_volume}
           .report();
     };
     if (conf.communication_policy == CommunicationPolicy::grid) {
@@ -521,6 +623,10 @@ inline void global_phase(graph::Graph const& G,
   profiling::counter_add("send_ns", ns(send_time));
   // the posting part of send_ns; building the messages = send_ns - post_ns
   profiling::counter_add("post_ns", ns(post_time));
+  profiling::counter_add("post_handle_ns", ns(post_handle_time));
+  if (diagnostics) {
+    diagnostics->report(G);
+  }
   profiling::counter_add("handle_ns", ns(handle_time));
   profiling::counter_add("poll_ns", ns(poll_time));
   profiling::counter_add("termination_handle_ns", ns(termination_handle_time));
@@ -553,6 +659,5 @@ inline void global_ids(graph::Graph& G, Config const& conf) {
   profiling::counter_add("compact_edges",
                          static_cast<std::int64_t>(G.num_global_neighbors()));
 }
-
 
 }  // namespace katric

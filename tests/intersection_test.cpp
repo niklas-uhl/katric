@@ -70,6 +70,15 @@ void check_all_intersections(Vec v1, Vec v2, Vec const& expected) {
         EXPECT_THAT(run(binary_search), ElementsAreArray(expected)) << "binary_search_intersection";
         EXPECT_THAT(run(binary(0)), ElementsAreArray(expected)) << "binary_intersection, cutoff 0";
         EXPECT_THAT(run(binary(4)), ElementsAreArray(expected)) << "binary_intersection, cutoff 4";
+        auto branchless = [](auto const& left, auto const& right, auto on) {
+            katric::branchless_merge_intersection(left, right, on);
+        };
+        // the hash probes the larger range in its order, so the hits come out ascending
+        auto hash = [](auto const& left, auto const& right, auto on) {
+            katric::hash_intersection(left, right, on);
+        };
+        EXPECT_THAT(run(branchless), ElementsAreArray(expected)) << "branchless_merge_intersection";
+        EXPECT_THAT(run(hash), ElementsAreArray(expected)) << "hash_intersection";
     }
 }
 
