@@ -4,8 +4,10 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -167,6 +169,80 @@ struct Splitter {
   }
 };
 
+/// `--intersection-method min-side`: hash sets of local vertices' N+(u)
+/// (global ids), kept for the global phase in one pool. A set is built at a
+/// vertex's second use (`use()`); open addressing, linear probing, load <= 1/2.
+class KeptNeighborSets {
+public:
+  static constexpr std::uint64_t empty =
+      std::numeric_limits<std::uint64_t>::max();
+  static constexpr std::uint64_t none =
+      std::numeric_limits<std::uint64_t>::max();
+
+  explicit KeptNeighborSets(std::size_t num_local_vertices)
+      : offset_(num_local_vertices, none),
+        log_size_(num_local_vertices, 0),
+        uses_(num_local_vertices, 0) {}
+
+  /// Counts a use of vertex `index`; true if its set is (now) built.
+  template <typename R>
+  auto use(std::size_t index, R const& neighbors) -> bool {
+    if (offset_[index] != none) {
+      return true;
+    }
+    if (++uses_[index] < 2) {
+      return false;
+    }
+    std::size_t const size = std::max<std::size_t>(
+        4, std::bit_ceil(2 * std::ranges::size(neighbors)));
+    int const log_size = std::countr_zero(size);
+    std::size_t const offset = pool_.size();
+    pool_.resize(offset + size, empty);
+    for (auto const key : neighbors) {
+      std::size_t slot = hash(key, log_size);
+      while (pool_[offset + slot] != empty) {
+        slot = (slot + 1) & (size - 1);
+      }
+      pool_[offset + slot] = key;
+    }
+    offset_[index] = offset;
+    log_size_[index] = static_cast<std::uint8_t>(log_size);
+    ++num_sets_;
+    return true;
+  }
+  /// Calls `on_hit` for each element of `probes` in the (built) set of `index`.
+  template <typename R, typename F>
+  void probe(std::size_t index, R const& probes, F& on_hit) const {
+    std::uint64_t const* table = pool_.data() + offset_[index];
+    int const log_size = log_size_[index];
+    std::size_t const mask = (std::size_t{1} << log_size) - 1;
+    for (auto const key : probes) {
+      std::size_t slot = hash(key, log_size);
+      while (table[slot] != key && table[slot] != empty) {
+        slot = (slot + 1) & mask;
+      }
+      if (table[slot] == key) {
+        on_hit(key);
+      }
+    }
+  }
+  [[nodiscard]] auto num_sets() const -> std::size_t { return num_sets_; }
+  [[nodiscard]] auto pool_bytes() const -> std::size_t {
+    return pool_.size() * sizeof(std::uint64_t);
+  }
+
+private:
+  static auto hash(std::uint64_t key, int log_size) -> std::size_t {
+    return static_cast<std::size_t>((key * 0x9E3779B97F4A7C15ULL) >>
+                                    (64 - log_size));
+  }
+  std::vector<std::uint64_t> offset_;
+  std::vector<std::uint8_t> log_size_;
+  std::vector<std::uint8_t> uses_;
+  std::vector<std::uint64_t> pool_;
+  std::size_t num_sets_ = 0;
+};
+
 /// Handles a received message [v, N+(v)...] (global ids, ascending; with
 /// contraction only v's cut out-edges): for every local vertex u in it, records
 /// the triangles (v, u, w) for w in N+(v) ∩ N+(u).
@@ -175,7 +251,8 @@ inline void process_message(graph::Graph const& G,
                             std::span<graph::VertexId const> message,
                             GlobalPhaseCounters& counters,
                             TriangleCounter& triangles,
-                            HandleDiagnostics* diagnostics) {
+                            HandleDiagnostics* diagnostics,
+                            KeptNeighborSets* kept_sets) {
   using clock = std::chrono::steady_clock;
   graph::VertexId const v = message.front();
   // `--handle-diagnostics` with trimming: the sender appended the entries'
@@ -191,12 +268,24 @@ inline void process_message(graph::Graph const& G,
   // `--intersection-method hash`: the message is hashed once, at its first
   // target, and every target's N+(u) is probed against it
   bool hash = conf.intersection_method == IntersectionMethod::hash;
-  if (conf.intersection_method == IntersectionMethod::hash_multi) {
-    // `hash-multi`: hash only if at least two targets share the message
+  bool const min_side =
+      conf.intersection_method == IntersectionMethod::min_side;
+  // `min-side`: a target with N+(u) longer than the message is the message's
+  // side (probes u's kept set)
+  auto const message_side = [&](std::size_t neighbors) {
+    return min_side && neighbors > entries.size();
+  };
+  if (conf.intersection_method == IntersectionMethod::hash_multi || min_side) {
+    // `hash-multi`: hash only if at least two targets share the message (with
+    // `min-side` two that scan their N+(u))
     std::size_t targets = 0;
     for (graph::VertexId const u_global : entries) {
-      if (G.is_local_id(u_global) &&
-          !G.global_neighbors(G.handle(u_global)).empty() && ++targets == 2) {
+      if (!G.is_local_id(u_global)) {
+        continue;
+      }
+      std::size_t const neighbors =
+          G.global_neighbors(G.handle(u_global)).size();
+      if (neighbors > 0 && !message_side(neighbors) && ++targets == 2) {
         hash = true;
         break;
       }
@@ -226,7 +315,14 @@ inline void process_message(graph::Graph const& G,
       start = clock::now();
     }
     IntersectionSteps steps;
-    if (hash) {
+    if (message_side(u_neighbors.size()) &&
+        kept_sets->use(G.to_local_index(u), u_neighbors)) {
+      kept_sets->probe(G.to_local_index(u), entries, on_triangle);
+      steps.right = entries.size();
+    } else if (message_side(u_neighbors.size())) {
+      // first use of u's set: merge
+      steps = merge_intersection(u_neighbors, entries, on_triangle);
+    } else if (hash) {
       if (!hashed) {
         set.fill(entries);
         hashed = true;
@@ -235,10 +331,11 @@ inline void process_message(graph::Graph const& G,
       set.probe(u_neighbors, on_triangle);
       steps.left = u_neighbors.size();
     } else {
-      // hash-multi with a single target: merge
-      steps = conf.intersection_method == IntersectionMethod::hash_multi
-                  ? merge_intersection(u_neighbors, entries, on_triangle)
-                  : intersection(u_neighbors, entries, on_triangle, conf);
+      // hash-multi / min-side with a single target: merge
+      steps =
+          conf.intersection_method == IntersectionMethod::hash_multi || min_side
+              ? merge_intersection(u_neighbors, entries, on_triangle)
+              : intersection(u_neighbors, entries, on_triangle, conf);
     }
     if (diagnostics != nullptr) {
       diagnostics->intersect_time += clock::now() - start;
@@ -530,6 +627,10 @@ inline void global_phase(graph::Graph const& G,
   clock::duration post_time{};
   clock::duration post_handle_time{};  // handled while a post waited
   std::optional<HandleDiagnostics> diagnostics;
+  std::optional<KeptNeighborSets> kept_sets;
+  if (conf.intersection_method == IntersectionMethod::min_side) {
+    kept_sets.emplace(G.num_local_vertices());
+  }
   if (conf.handle_diagnostics) {
     diagnostics.emplace();
     diagnostics->hits.assign(G.num_local_vertices(), 0);
@@ -537,7 +638,8 @@ inline void global_phase(graph::Graph const& G,
   auto on_message = [&](std::span<graph::VertexId const> message) {
     auto const start = clock::now();
     process_message(G, conf, message, counters, triangles,
-                    diagnostics ? &*diagnostics : nullptr);
+                    diagnostics ? &*diagnostics : nullptr,
+                    kept_sets ? &*kept_sets : nullptr);
     handle_time += clock::now() - start;
   };
   // message trimming: the message being built, and what was not sent
@@ -685,6 +787,12 @@ inline void global_phase(graph::Graph const& G,
   profiling::counter_add("post_handle_ns", ns(post_handle_time));
   if (diagnostics) {
     diagnostics->report(G);
+  }
+  if (kept_sets) {
+    profiling::counter_add("kept_sets",
+                           static_cast<std::int64_t>(kept_sets->num_sets()));
+    profiling::counter_add("kept_set_bytes",
+                           static_cast<std::int64_t>(kept_sets->pool_bytes()));
   }
   profiling::counter_add("handle_ns", ns(handle_time));
   profiling::counter_add("poll_ns", ns(poll_time));

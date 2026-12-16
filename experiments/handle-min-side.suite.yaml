@@ -1,0 +1,43 @@
+# Does scanning the shorter side pay off when memory-bound? handle-rule_26_12_16: min_side_work / wedge_checks = R-MAT
+# 0.27, twitter 0.43, RHG 0.47, rgg2d 0.75, uk 0.96. --intersection-method min-side: per message and target u, if
+# N+(u) is longer than the message, probe the message's entries in a hash set of N+(u) kept for the global phase
+# (built at u's second such use; the first merges), else as hash-multi. Counters kept_sets, kept_set_bytes (the
+# sets' memory per rank). Laptop, 8 ranks, R-MAT N16: elements touched 85.7 M -> 46.0 M.
+# hash-multi vs min-side without diagnostics, 2 iterations (read the second); one min-side diagnostics run per input
+# (1 iteration) for the steps per side.
+# Inputs: R-MAT N16, Graph500 26, twitter, uk-2007-05, permuted rgg2d and RHG. DiTriC, current defaults, direct, grid
+# degree exchange.
+# Build: exp/send-diagnostics in its own build dir. Test partition:
+#   just run-supermuc-experiment handle-min-side --cores 576 --pack-jobs --pack-name handle-min-side --max-job-time 30m --test
+name: handle-min-side
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: final-weak
+  - import: edge-weight-check
+  - import: final-graph500
+input_settings:
+  rhg_n16: {min_cores: 100000}
+  gnm: {min_cores: 100000}
+  typergg2d_seed: {min_cores: 100000}
+  n18_m22_typerhg_gamma28_seed: {min_cores: 100000}
+  rmat_n28: {min_cores: 100000}
+  rmat_n26: {time_limit: 3m}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: [hash-multi, min-side]
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: min-side
+    handle-diagnostics: true
+    iterations: 1

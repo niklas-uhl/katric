@@ -44,6 +44,9 @@ enum class Threshold { local_nodes, local_edges, none };
 /// one list and streams its neighbors' lists); the local phase merges.
 /// hash-multi: hash a message only if it has at least two local targets with
 /// out-neighbors (the hash's fill and clear amortized), merge otherwise.
+/// min-side: per message and target u, scan the shorter of the message and
+/// N+(u); the message side probes a hash set of N+(u) kept for the rest of
+/// the global phase (built at u's second such use, merged at the first).
 enum class IntersectionMethod {
   merge,
   binary_search,
@@ -51,7 +54,8 @@ enum class IntersectionMethod {
   hybrid,
   merge_branchless,
   hash,
-  hash_multi
+  hash_multi,
+  min_side
 };
 enum class TaskPoolType { std_thread, task_group };
 /// The cost of a vertex for the primary load balancing,

@@ -312,6 +312,7 @@ auto intersection(R1 const& left,
       return branchless_merge_intersection(left, right, on_intersection);
     case IntersectionMethod::hash:
     case IntersectionMethod::hash_multi:
+    case IntersectionMethod::min_side:
       // ids only (the global phase); handles (the local phase) are merged
       if constexpr (std::is_integral_v<std::ranges::range_value_t<R1>> &&
                     std::is_integral_v<std::ranges::range_value_t<R2>>) {
