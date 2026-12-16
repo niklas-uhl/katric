@@ -62,6 +62,8 @@ BriefKAsten branches and were removed (last in `b830559`).
 | `paper-hybrid-real-world` | Hybrid CETRIC (MPI + TBB), 1 to 48 threads per rank |
 | `verify-competitors` | `--verify`, 2 iterations, every competitor and KaTric on small generated inputs and live-journal, at 144 cores (square, for Tom2D) |
 | `competitors-first-look` | First comparison: KaTric (DiTriC / CETRIC, defaults) and every competitor with its published defaults, 1 iteration, at 144 and 576 cores, on rgg2d (plain / permuted), RHG, GNM, RMAT (2^16 vertices per core) and live-journal |
+| `final-paper` | The paper's DiTriC / CETRIC configurations (direct, grid) on BriefKAsten, on the competitors' inputs (final weak, real-world, Graph500), 48 to 12288 cores, 5 iterations, per-input and per-core-count limits |
+| `final-paper-legacy` | `final-paper` on the legacy message queue, at 768 and 6144 cores |
 | `phases` | Phase breakdown of DiTriC and CETRIC (one thread per rank) on RGG 2D / RHG with and without vertex permutation (locality x skew), node multiples up to 3072 cores |
 | `lb-cost` | DiTriC on RHG with primary load balancing `none` / `DPD` / `IDPD`, 48 to 768 cores (idea 9) |
 | `lb-cost-rmat` | `lb-cost` on RMAT (the worst imbalance), 48 and 192 cores |
