@@ -1,0 +1,50 @@
+# Which fix for the global phase's heavy sender (uk-2007-05 576: busiest / avg send volume 66x; hyperlink2012 12288:
+# 177x)? --send-diagnostics computes, on the final graph before preprocessing, what-if counters without changing the
+# run (include/katric/phases/send_diagnostics.h; DiTriC, untrimmed volumes, merge work):
+# - vertex concentration: push volume of each rank's top 1 / 10 / 100 vertices -> does splitting have anything to grab?
+# - direction per rank pair (push N+(v) as today, or the heads' ranks push N+(u) back; exact either way): send volume
+#   and work per rank for push / reverse / minpair / balanced (max send) / balanced_cost (5 x send + work)
+# - replicated hubs (top in-degree within 1 % / 10 % / 100 % of the average out-edges per rank): send and work if
+#   edges into hubs are intersected at the tail
+# - large messages: the run's own large_messages / large_message_elements (global_phase)
+# - why --primary-send-weight did not help (uk-send-weight): rank_send_cost / 5 (before the split) vs diag_push_send
+#   (after it, same formula)
+# Configurations: current defaults (IDPD, trimming); defaults + send weight 5; paper settings (no rebalancing, no
+# trimming). Direct policy, 1 iteration. The diagnostic region holds the degree exchange (preprocessing's is empty).
+# Inputs: edge-weight-check (scrambled R-MAT N16 weak, RHG weak, twitter, uk-2007-05) and Graph500 scale 26.
+# Build: exp/send-diagnostics in its own build dir (the final batch's binaries stay). Test partition, 5 jobs of 3 runs:
+#   just run-supermuc-experiment send-diagnostics --cores 576
+name: send-diagnostics
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: edge-weight-check
+  - import: final-graph500
+input_settings:
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 10m}
+  rmat_n26: {time_limit: 8m}
+  rmat_n28: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    send-diagnostics: true
+    iterations: 1
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-send-weight: 5
+    send-diagnostics: true
+    iterations: 1
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: none
+    no-message-trimming: true
+    send-diagnostics: true
+    iterations: 1

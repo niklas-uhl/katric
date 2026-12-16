@@ -17,6 +17,7 @@
 #include "katric/phases/load_balancing.h"
 #include "katric/phases/local.h"
 #include "katric/phases/preprocessing.h"
+#include "katric/phases/send_diagnostics.h"
 #include "katric/triangle_counter.h"
 
 namespace katric {
@@ -33,6 +34,9 @@ auto count_triangles(kagen::Graph const& input,
   G = primary_load_balancing(std::move(G), conf);  // vertices move: a new graph
   log_memory(conf.log_memory, "primary_load_balancing", comm);
   std::size_t const threshold = get_threshold(G, conf);
+  if (conf.send_diagnostics) {
+    send_diagnostics(G, conf);
+  }
   preprocessing(G, conf);
   log_memory(conf.log_memory, "preprocessing", comm);
   if (conf.overlap_local_phase) {

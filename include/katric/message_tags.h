@@ -13,6 +13,7 @@ enum class MessageTag {
       1,  // ghost out-degrees for the cost function, right after the degrees
   LoadBalancing = 5,
   Orientation = 31,
+  SendDiagnostics = 40,  // ghost out-degrees for --send-diagnostics, right after the degrees
 };
 
 }  // namespace katric

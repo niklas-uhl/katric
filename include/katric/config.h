@@ -271,6 +271,11 @@ struct Config {
   /// of the local phase (`--overlap-poll-work`; ~2.5 ns each on SuperMUC; 4 local
   /// ranks: every 1024 or 16384 elements let the senders stall, 64-256 not)
   std::int64_t overlap_poll_work = 256;
+  /// What-if counters for the global phase's send imbalance on the final graph
+  /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see
+  /// katric/phases/send_diagnostics.h). Takes the degree exchange out of
+  /// preprocessing.
+  bool send_diagnostics = false;
 
   // Caliper ConfigManager configuration (e.g. "spot"); empty disables Caliper.
   // Output file via caliper_output.
