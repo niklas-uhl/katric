@@ -1,0 +1,29 @@
+# R-MAT / Graph500 are handle-bound, not send-bound (send-diagnostics_26_12_16, 576: Graph500 26 handle_ns max 16.7 s
+# vs send_ns 6.7 s; send balanced x1.1), and Tom2D beats KaTric there (rmat_n26 at 361: 15.8 vs 38.7 s). The merge
+# intersection was never compared with hybrid on R-MAT. DiTriC, current defaults, direct, grid degree exchange; merge
+# vs hybrid, 2 iterations (read the second). Inputs: R-MAT N16 weak (edge-weight-check) and Graph500 scale 26.
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment rmat-intersection --cores 576 --pack-jobs --pack-name rmat-intersection --max-job-time 30m
+name: rmat-intersection
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 3m
+graphs:
+  - import: edge-weight-check
+  - import: final-graph500
+input_settings:
+  rhg_n16: {min_cores: 100000}
+  twitter: {min_cores: 100000}
+  uk-2007: {min_cores: 100000}
+  rmat_n28: {min_cores: 100000}
+  rmat_n16: {time_limit: 2m}
+  rmat_n26: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: [merge, hybrid]
+    iterations: 2

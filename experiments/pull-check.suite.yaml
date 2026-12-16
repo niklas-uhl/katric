@@ -1,0 +1,35 @@
+# Follow-up of send-diagnostics_26_12_16 (576): on uk-2007-05, pulling (reverse direction) or replicated hubs cut the
+# busiest rank's send volume 7-100x but move the cut edges' work to it, x13.8 under the merge model (each tail merges
+# the pulled N+(u) again). The diagnostic now also counts the marker model (`_mwork`: a received list marked once,
+# each local list scanned against it), which decides whether pulling pays there. Also: uk's heavy sender sends 417 k
+# large messages of 475 k (each its own MPI send outside aggregation): buffer size 4 / 16 / 32 KiB shows whether the
+# large-message path or the volume costs its send time (uk-queue-split on #48 found 32 KiB slower at 16 slots).
+# Configurations (DiTriC, current defaults, direct, grid degree exchange): diagnostics (1 iteration); 4 / 16 / 32 KiB
+# buffers (2 iterations, read the second). Inputs: twitter and uk-2007-05 from edge-weight-check.
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment pull-check --cores 576 --pack-jobs --pack-name pull-check --max-job-time 30m
+name: pull-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 3m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  rmat_n16: {min_cores: 100000}
+  rhg_n16: {min_cores: 100000}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    send-diagnostics: true
+    iterations: 1
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    buffer-size: [4096, 16384, 32768]
+    iterations: 2
