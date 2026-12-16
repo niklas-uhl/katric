@@ -1,0 +1,17 @@
+# Reruns of final-competitors_26_12_09 (kaval --runs-file; job name, per-run time limit).
+# Runs that died after finishing at least one iteration on a binary older than the fix for it:
+# TriPoll resets YGM's buffers between counts (7c3133f), HavoqGT's exchanger completes its cancelled receives
+# (880d199). Failures in iteration 1 are independent of both and not rerun. Limits: ~1.5-2x the measured time.
+#   just run-supermuc-experiment final-competitors --runs-file experiments/reruns/final-competitors_26_12_16.txt \
+#     --pack-jobs --pack-name final-competitors-reruns
+final-competitors-in0_rgg2d_n18-r6144-t1-c5-s0 15m
+final-competitors-in0_rgg2d_n18-r6144-t1-c7-s0 10m
+final-competitors-in12_twitter-r768-t1-c7-s0 10m
+final-competitors-in1_rgg2d_n18-r384-t1-c8-s0 15m
+final-competitors-in3_rhg_n18-r384-t1-c8-s0 15m
+final-competitors-in1_rgg2d_n18-r192-t1-c8-s0 20m
+final-competitors-in13_webbase-2001-r192-t1-c8-s0 15m
+# Node failure (OmniPath assign_context: Device or resource busy) 3 s after the start
+final-competitors-in9_uk-2007-05-r6144-t1-c7-s0 10m
+# Killed in iteration 2 on the current binary (18.7 s in iteration 1); once more
+final-competitors-in6_rmat_n16-r192-t1-c7-s0 8m

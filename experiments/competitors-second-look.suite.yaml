@@ -13,11 +13,10 @@
 #   LCC: --lcc-trim-memory (leaves out O(N) arrays it never reads; same count); published LCC is the ablation
 #   TriPoll: push-pull, routing none (the paper's setup) and nlnr (YGM's recommendation at scale)
 #   Tom2D: defaults
-# GRAPE (1 rank per node + threads) is in competitors-second-look-grape. Counts: against KaTric's in the same suite
-# (`uv run --group eval eval/katric_eval.py --counts <dir>`).
+# Counts: against KaTric's in the same suite (`uv run --group eval eval/katric_eval.py --counts <dir>`).
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
-# Micro partition, one job per input and core count (8 jobs, + 8 GRAPE jobs):
-#   just run-supermuc-experiment competitors-second-look competitors-second-look-grape --cores 144 576
+# Micro partition, one job per input and core count (8 jobs):
+#   just run-supermuc-experiment competitors-second-look --cores 144 576
 name: competitors-second-look
 executable: apps/katric
 output_path_option_name: caliper-output
