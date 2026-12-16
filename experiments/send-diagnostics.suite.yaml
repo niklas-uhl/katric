@@ -12,8 +12,9 @@
 # Configurations: current defaults (IDPD, trimming); defaults + send weight 5; paper settings (no rebalancing, no
 # trimming). Direct policy, 1 iteration. The diagnostic region holds the degree exchange (preprocessing's is empty).
 # Inputs: edge-weight-check (scrambled R-MAT N16 weak, RHG weak, twitter, uk-2007-05) and Graph500 scale 26.
-# Build: exp/send-diagnostics in its own build dir (the final batch's binaries stay). Test partition, 5 jobs of 3 runs:
-#   just run-supermuc-experiment send-diagnostics --cores 576
+# Limits: queue-check at 576 took 12-24 s per run with the defaults; no rebalancing (paper) is slower on twitter / R-MAT.
+# Build: exp/send-diagnostics in its own build dir (the final batch's binaries stay). Test partition, packed into 2 jobs:
+#   just run-supermuc-experiment send-diagnostics --cores 576 --pack-jobs --pack-name send-diagnostics --max-job-time 30m
 name: send-diagnostics
 executable: apps/katric
 output_path_option_name: caliper-output
@@ -25,9 +26,9 @@ graphs:
   - import: edge-weight-check
   - import: final-graph500
 input_settings:
-  twitter: {time_limit: 10m}
-  uk-2007: {time_limit: 10m}
-  rmat_n26: {time_limit: 8m}
+  twitter: {time_limit: 4m}
+  uk-2007: {time_limit: 4m}
+  rmat_n26: {time_limit: 4m}
   rmat_n28: {min_cores: 100000}
 config:
   - algorithm: katric
