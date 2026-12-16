@@ -164,14 +164,16 @@ inline auto make_message(graph::Graph const& G, graph::VertexHandle v)
 /// message. Posts the message for each destination of `v` (built in `message`,
 /// reused) with `post(message, destination)` and counts the entries (incl. the
 /// sender id) not sent against sending N+(v) whole, and the messages not sent
-/// at all.
+/// at all. `scanned_entries` counts the entries of N+(v) scanned to build the
+/// messages (all of N+(v) once per destination).
 template <typename Post>
 void post_trimmed_messages(graph::Graph const& G,
                            graph::VertexHandle v,
                            Post&& post,
                            std::vector<graph::VertexId>& message,
                            std::size_t& trimmed_entries,
-                           std::size_t& dropped_messages) {
+                           std::size_t& dropped_messages,
+                           std::size_t& scanned_entries) {
   auto const neighbors = G.global_neighbors(v);
   auto const degrees = G.global_neighbor_degrees(v);
   auto const key = [&](std::size_t i) {
@@ -194,6 +196,7 @@ void post_trimmed_messages(graph::Graph const& G,
     }
     message.clear();
     message.push_back(G.global_id(v));
+    scanned_entries += neighbors.size();
     for (std::size_t i = 0; i < neighbors.size(); ++i) {
       if (key(i) >= first) {
         message.push_back(neighbors[i]);
@@ -369,6 +372,9 @@ inline void global_phase(graph::Graph const& G,
   clock::duration poll_time{};
   clock::duration termination_handle_time{};
   clock::duration overlap_handle_time{};  // handled during the local phase
+  // the part of `send_time` spent in the queue's post call (outside the
+  // handler); the rest of `send_time` builds the messages
+  clock::duration post_time{};
   auto on_message = [&](std::span<graph::VertexId const> message) {
     auto const start = clock::now();
     process_message(G, conf, message, counters, triangles);
@@ -378,9 +384,17 @@ inline void global_phase(graph::Graph const& G,
   std::vector<graph::VertexId> trimmed_message;
   std::size_t trimmed_entries = 0;
   std::size_t dropped_messages = 0;
+  std::size_t scanned_entries = 0;
   // The send loop and the termination, with `post(message, destination)`,
   // `poll()` and `terminate()` (returns once all ranks are done) of the queue.
-  auto const exchange = [&](auto&& post, auto&& poll, auto&& terminate) {
+  auto const exchange = [&](auto&& queue_post, auto&& poll, auto&& terminate) {
+    auto const post = [&](std::span<graph::VertexId const> message,
+                          int destination) {
+      auto const start = clock::now();
+      auto const handle_before = handle_time;
+      queue_post(message, destination);
+      post_time += (clock::now() - start) - (handle_time - handle_before);
+    };
     auto send_start = clock::now();
     auto handle_before_send = handle_time;
     for (graph::VertexHandle const v : G.local_vertices()) {
@@ -393,7 +407,7 @@ inline void global_phase(graph::Graph const& G,
         counters.skipped_nodes++;
       } else if (conf.message_trimming) {
         post_trimmed_messages(G, v, post, trimmed_message, trimmed_entries,
-                              dropped_messages);
+                              dropped_messages, scanned_entries);
       } else {
         auto const message = make_message(G, v);
         // Once to each rank owning a head. The heads are ascending and the
@@ -498,11 +512,15 @@ inline void global_phase(graph::Graph const& G,
                            static_cast<std::int64_t>(trimmed_entries));
     profiling::counter_add("dropped_messages",
                            static_cast<std::int64_t>(dropped_messages));
+    profiling::counter_add("trim_scanned_entries",
+                           static_cast<std::int64_t>(scanned_entries));
   }
   auto const ns = [](clock::duration d) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
   };
   profiling::counter_add("send_ns", ns(send_time));
+  // the posting part of send_ns; building the messages = send_ns - post_ns
+  profiling::counter_add("post_ns", ns(post_time));
   profiling::counter_add("handle_ns", ns(handle_time));
   profiling::counter_add("poll_ns", ns(poll_time));
   profiling::counter_add("termination_handle_ns", ns(termination_handle_time));

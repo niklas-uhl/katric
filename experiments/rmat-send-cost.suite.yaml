@@ -1,0 +1,36 @@
+# Where does the R-MAT send time go? Graph500 26 at 576 (rmat-intersection_26_12_16): send_ns 6.0 s on average for
+# 258 M elements per rank (~23 ns each), balanced (x1.1). Hypothesis: building the trimmed messages scans all of N+(v)
+# once per destination, so it costs with the untrimmed volume (837 M per rank), not the sent one. Hint: on R-MAT N16
+# trimming cut the volume 40 % but send_ns only 8 % (send-diagnostics_26_12_16, which also differed in rebalancing).
+# New counters (global_phase): post_ns (the queue's post call; building = send_ns - post_ns) and trim_scanned_entries.
+# DiTriC, current defaults, direct, grid degree exchange; trimming on / off; 2 iterations (read the second).
+# Inputs: R-MAT N16 weak (edge-weight-check) and Graph500 scale 26.
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment rmat-send-cost --cores 576 --pack-jobs --pack-name rmat-send-cost --max-job-time 30m --test
+name: rmat-send-cost
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 3m
+graphs:
+  - import: edge-weight-check
+  - import: final-graph500
+input_settings:
+  rhg_n16: {min_cores: 100000}
+  twitter: {min_cores: 100000}
+  uk-2007: {min_cores: 100000}
+  rmat_n28: {min_cores: 100000}
+  rmat_n16: {time_limit: 2m}
+  rmat_n26: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    no-message-trimming: true
+    iterations: 2
