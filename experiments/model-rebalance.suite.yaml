@@ -9,6 +9,10 @@
 # hash-multi, DiTriC, current defaults otherwise, direct, grid degree exchange, 2 iterations (read the second).
 # Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
 #   just run-supermuc-experiment model-rebalance --cores 576 --pack-jobs --pack-name model-rebalance --max-job-time 30m --test
+# Rerun after the fix (model-check_26_12_17: charging a local edge's work to its tail made the costs move with the
+# partition; now all intersection work at the head, as in IDPD; trimming by binary search, the step took 6.5-13 s);
+# outputs apart from the first run's:
+#   just run-supermuc-experiment model-rebalance --cores 576 --pack-jobs --pack-name model-rebalance --suffix 2 --max-job-time 30m --test
 name: model-rebalance
 executable: apps/katric
 output_path_option_name: caliper-output

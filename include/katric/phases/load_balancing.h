@@ -442,10 +442,11 @@ constexpr double sent_message = 300.0;
 }  // namespace model_cost
 
 /// `--model-rebalance`: the cost of each local vertex under the push as it
-/// runs, with the current owners (after the primary load balancing): its local
-/// phase work (d+(v) + d+(u) per local out-edge), its handling as a target
-/// (d+(u) per remote in-neighbor, plus each received message's cost split over
-/// the message's targets here) and, times `--model-send-weight`, its sending
+/// runs, with the current owners (after the primary load balancing): the
+/// intersection work of its in-edges, at the head as in IDPD (local: d+(w) +
+/// d+(v) per in-neighbor w; remote: d+(v) plus a share of the received
+/// message's cost, split over the message's targets here) and, times
+/// `--model-send-weight`, its sending
 /// (per destination rank: the trimmed message, the entries scanned to build
 /// it, a message cost). Collective (the ghosts' degrees and out-degrees).
 /// Region `model_cost`.
@@ -485,25 +486,30 @@ inline auto model_vertex_costs(graph::Graph& G, Config const& conf)
   std::vector<std::size_t> seen(size, none);
   std::vector<std::size_t> touched;
   double const send_weight = conf.model_send_weight;
+  std::vector<Key> out_keys;  // of the current vertex, ascending
   for (VertexHandle const v : G.local_vertices()) {
     auto const index = numbering.to_local_index(v);
     auto const key_v = key(v);
     double const dv = static_cast<double>(out_degree[index]);
     double& c = cost[index];
     touched.clear();
+    out_keys.clear();
     for (VertexHandle const u : G.local_neighbors(v)) {
       auto const key_u = key(u);
       if (key_u < key_v) {
-        // v as a target of a remote in-neighbor u
-        if (!numbering.is_local(u)) {
-          c += model_cost::target_unit * dv +
-               model_cost::received_message /
-                   ghost_targets[numbering.to_ghost_index(u)];
-        }
+        // all intersection work of an edge u -> v at its head v, local or
+        // remote, so that it stays with v when a move changes the edge's
+        // kind (charging local edges to the tail made the costs move,
+        // model-check_26_12_17)
+        c += numbering.is_local(u)
+                 ? model_cost::local_unit * (d_out(u) + dv)
+                 : model_cost::target_unit * dv +
+                       model_cost::received_message /
+                           ghost_targets[numbering.to_ghost_index(u)];
         continue;
       }
+      out_keys.push_back(key_u);
       if (numbering.is_local(u)) {
-        c += model_cost::local_unit * (dv + d_out(u));
         continue;
       }
       auto const s = static_cast<std::size_t>(G.owner(u));
@@ -515,14 +521,15 @@ inline auto model_vertex_costs(graph::Graph& G, Config const& conf)
         first_key[s] = std::min(first_key[s], key_u);
       }
     }
+    if (touched.empty()) {
+      continue;
+    }
+    std::ranges::sort(out_keys);
     for (std::size_t const s : touched) {
-      // trimmed as post_trimmed_messages
-      std::size_t entries = 0;
-      for (VertexHandle const w : G.local_neighbors(v)) {
-        if (key_v < key(w) && !(key(w) < first_key[s])) {
-          ++entries;
-        }
-      }
+      // trimmed as post_trimmed_messages: the entries from the first target
+      // on (one binary search in the sorted keys)
+      auto const entries = static_cast<std::size_t>(
+          out_keys.end() - std::ranges::lower_bound(out_keys, first_key[s]));
       double send = model_cost::scanned_entry * dv;
       if (entries >= 2) {
         send += model_cost::sent_message +
