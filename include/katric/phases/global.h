@@ -383,54 +383,53 @@ inline auto make_message(graph::Graph const& G, graph::VertexHandle v)
   return message;
 }
 
-/// Message trimming (`--message-trimming`): a triangle (v, u, w) found at rank
-/// r has u on r and w after u in orientation order (w in N+(u)), so r needs
-/// only the entries of N+(v) from its first receiver u_r (in orientation order,
-/// key (undirected degree, global id)) on; with no entry after u_r, it needs no
-/// message. Posts the message for each destination of `v` (built in `message`,
-/// reused) with `post(message, destination)` and counts the entries (incl. the
-/// sender id) not sent against sending N+(v) whole, and the messages not sent
-/// at all. `scanned_entries` counts the entries of N+(v) scanned to build the
-/// messages (all of N+(v) once per destination). Targets for which
-/// `skip_target(u)` holds (replicated hot targets, intersected here) do not
-/// count as receivers; a destination with only such targets gets no message.
-template <typename Post, typename SkipTarget>
-void post_trimmed_messages(graph::Graph const& G,
-                           graph::VertexHandle v,
-                           Post&& post,
-                           SkipTarget const& skip_target,
-                           std::vector<graph::VertexId>& message,
-                           std::size_t& trimmed_entries,
-                           std::size_t& dropped_messages,
-                           std::size_t& scanned_entries,
-                           bool append_max_key = false) {
+/// The run of `v`'s heads on the destination owning `neighbors[run_begin]` (a
+/// remote head): its end and the index of its first receiver in orientation
+/// order (none if every head of the run is skipped).
+template <typename SkipTarget>
+auto trimmed_run(graph::Graph const& G,
+                 graph::VertexHandle v,
+                 std::size_t run_begin,
+                 SkipTarget const& skip_target)
+    -> std::pair<std::size_t, std::optional<std::size_t>> {
+  auto const neighbors = G.global_neighbors(v);
+  auto const degrees = G.global_neighbor_degrees(v);
+  // the heads of one destination are consecutive (see global_phase)
+  graph::VertexId const destination_end =
+      G.range_of(G.owner_of_id(neighbors[run_begin])).second;
+  std::optional<std::size_t> receiver;
+  std::size_t run_end = run_begin;
+  for (; run_end < neighbors.size() && neighbors[run_end] < destination_end;
+       ++run_end) {
+    if (!skip_target(neighbors[run_end]) &&
+        (!receiver || std::pair(degrees[run_end], neighbors[run_end]) <
+                          std::pair(degrees[*receiver], neighbors[*receiver]))) {
+      receiver = run_end;
+    }
+  }
+  return {run_end, receiver};
+}
+
+/// Builds and posts the trimmed message of `v` for the destination of the run
+/// whose first receiver is `neighbors[receiver]` (see post_trimmed_messages).
+template <typename Post>
+void post_trimmed_message(graph::Graph const& G,
+                          graph::VertexHandle v,
+                          std::size_t receiver,
+                          Post&& post,
+                          std::vector<graph::VertexId>& message,
+                          std::size_t& trimmed_entries,
+                          std::size_t& dropped_messages,
+                          std::size_t& scanned_entries,
+                          bool append_max_key) {
   auto const neighbors = G.global_neighbors(v);
   auto const degrees = G.global_neighbor_degrees(v);
   auto const key = [&](std::size_t i) {
     return std::pair(degrees[i], neighbors[i]);
   };
-  std::size_t run_begin = 0;
-  while (run_begin < neighbors.size()) {
-    if (G.is_local_id(neighbors[run_begin])) {
-      ++run_begin;
-      continue;
-    }
-    // the heads of one destination are consecutive (see global_phase)
-    int const destination = G.owner_of_id(neighbors[run_begin]);
-    graph::VertexId const destination_end = G.range_of(destination).second;
-    std::optional<decltype(key(0))> receiver;
-    std::size_t run_end = run_begin;
-    for (; run_end < neighbors.size() && neighbors[run_end] < destination_end;
-         ++run_end) {
-      if (!skip_target(neighbors[run_end])) {
-        receiver = receiver ? std::min(*receiver, key(run_end)) : key(run_end);
-      }
-    }
-    if (!receiver) {
-      run_begin = run_end;
-      continue;
-    }
-    auto const first = *receiver;
+  int const destination = G.owner_of_id(neighbors[receiver]);
+  {
+    auto const first = key(receiver);
     message.clear();
     message.push_back(G.global_id(v));
     scanned_entries += neighbors.size();
@@ -456,6 +455,42 @@ void post_trimmed_messages(graph::Graph const& G,
     } else {
       trimmed_entries += neighbors.size() + 1;
       dropped_messages++;
+    }
+  }
+}
+
+/// Message trimming (`--message-trimming`): a triangle (v, u, w) found at rank
+/// r has u on r and w after u in orientation order (w in N+(u)), so r needs
+/// only the entries of N+(v) from its first receiver u_r (in orientation order,
+/// key (undirected degree, global id)) on; with no entry after u_r, it needs no
+/// message. Posts the message for each destination of `v` (built in `message`,
+/// reused) with `post(message, destination)` and counts the entries (incl. the
+/// sender id) not sent against sending N+(v) whole, and the messages not sent
+/// at all. `scanned_entries` counts the entries of N+(v) scanned to build the
+/// messages (all of N+(v) once per destination). Targets for which
+/// `skip_target(u)` holds (replicated hot targets, intersected here) do not
+/// count as receivers; a destination with only such targets gets no message.
+template <typename Post, typename SkipTarget>
+void post_trimmed_messages(graph::Graph const& G,
+                           graph::VertexHandle v,
+                           Post&& post,
+                           SkipTarget const& skip_target,
+                           std::vector<graph::VertexId>& message,
+                           std::size_t& trimmed_entries,
+                           std::size_t& dropped_messages,
+                           std::size_t& scanned_entries,
+                           bool append_max_key = false) {
+  auto const neighbors = G.global_neighbors(v);
+  std::size_t run_begin = 0;
+  while (run_begin < neighbors.size()) {
+    if (G.is_local_id(neighbors[run_begin])) {
+      ++run_begin;
+      continue;
+    }
+    auto const [run_end, receiver] = trimmed_run(G, v, run_begin, skip_target);
+    if (receiver) {
+      post_trimmed_message(G, v, *receiver, post, message, trimmed_entries,
+                           dropped_messages, scanned_entries, append_max_key);
     }
     run_begin = run_end;
   }
@@ -732,6 +767,48 @@ inline void global_phase(graph::Graph const& G,
     };
     auto send_start = clock::now();
     auto handle_before_send = handle_time;
+    // between two senders: poll, and account the time
+    auto const poll_between = [&] {
+      auto const poll_start = clock::now();
+      auto const handle_before = handle_time;
+      send_time +=
+          (poll_start - send_start) - (handle_time - handle_before_send);
+      poll();
+      send_start = clock::now();
+      handle_before_send = handle_time;
+      poll_time += (send_start - poll_start) - (handle_time - handle_before);
+    };
+    // `--send-windows` K > 1: the (v, run of v's heads on a destination) of
+    // each message, bucketed by the slice of the destination's range its first
+    // receiver lies in, posted after the loop below, slice by slice
+    std::size_t const windows = conf.send_windows;
+    struct WindowedMessage {
+      graph::VertexHandle v;
+      std::uint32_t receiver;  // index in N+(v)
+    };
+    std::vector<std::vector<WindowedMessage>> windowed(windows > 1 ? windows
+                                                                   : 0);
+    auto const collect_windowed = [&](graph::VertexHandle v) {
+      auto const neighbors = G.global_neighbors(v);
+      std::size_t run_begin = 0;
+      while (run_begin < neighbors.size()) {
+        if (G.is_local_id(neighbors[run_begin])) {
+          ++run_begin;
+          continue;
+        }
+        auto const [run_end, receiver] =
+            trimmed_run(G, v, run_begin, is_replica);
+        if (receiver) {
+          graph::VertexId const u = neighbors[*receiver];
+          auto const [begin, end] = G.range_of(G.owner_of_id(u));
+          std::size_t const window =
+              static_cast<std::size_t>((u - begin) * windows / (end - begin));
+          windowed[window].push_back(
+              {v, static_cast<std::uint32_t>(*receiver)});
+        }
+        run_begin = run_end;
+      }
+    };
     for (graph::VertexHandle const v : G.local_vertices()) {
       if (!G.has_cut_edges(v)) {
         continue;
@@ -740,6 +817,8 @@ inline void global_phase(graph::Graph const& G,
       auto const neighbors = G.global_neighbors(v);
       if (conf.pseudo2core && neighbors.size() < 2) {
         counters.skipped_nodes++;
+      } else if (windows > 1) {
+        collect_windowed(v);
       } else if (conf.message_trimming) {
         post_trimmed_messages(G, v, post, is_replica, trimmed_message,
                               trimmed_entries,
@@ -764,14 +843,15 @@ inline void global_phase(graph::Graph const& G,
       if (!replicas.empty()) {
         intersect_replicas(v);
       }
-      auto const poll_start = clock::now();
-      auto const handle_before = handle_time;
-      send_time +=
-          (poll_start - send_start) - (handle_time - handle_before_send);
-      poll();
-      send_start = clock::now();
-      handle_before_send = handle_time;
-      poll_time += (send_start - poll_start) - (handle_time - handle_before);
+      poll_between();
+    }
+    for (auto const& window : windowed) {
+      for (auto const& [v, receiver] : window) {
+        post_trimmed_message(G, v, receiver, post, trimmed_message,
+                             trimmed_entries, dropped_messages,
+                             scanned_entries, conf.handle_diagnostics);
+        poll_between();
+      }
     }
     send_time +=
         (clock::now() - send_start) - (handle_time - handle_before_send);

@@ -1,0 +1,25 @@
+# Send windows (--send-windows K): a rank posts its messages in K rounds, round k holding those whose first receiver
+# lies in the k-th slice of the destination's vertex range, so that receivers handle mostly one slice's N+(u) at a
+# time (fewer cache misses on re-read target lists). K = 1 (vertex order) / 4 / 16 / 64. DiTriC, current defaults
+# otherwise, 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov just run-i10-experiment send-windows --cores 128 --pack-jobs --pack-name send-windows
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: send-windows
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 20m}
+  uk-2007: {time_limit: 30m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    send-windows: [1, 4, 16, 64]
+    iterations: 2

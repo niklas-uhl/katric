@@ -301,6 +301,12 @@ struct Config {
   /// local ranks: every 1024 or 16384 elements let the senders stall, 64-256
   /// not)
   std::int64_t overlap_poll_work = 256;
+  /// Global phase, with message trimming: send in this many rounds, a
+  /// message in round k if its first receiver lies in the k-th of K equal
+  /// slices of the destination's vertex range, so that a rank handles mostly
+  /// one slice's N+(u) at a time (`--send-windows`; 1 = in vertex order).
+  /// The rounds are not synchronized across ranks.
+  std::size_t send_windows = 1;
   /// Global phase: time the intersections, count the elements they touch and
   /// how often each local vertex is a target (`--handle-diagnostics`;
   /// counters in `global_phase`, see global.h).

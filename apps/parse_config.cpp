@@ -139,6 +139,12 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "With --overlap-local-phase: poll after this many intersected "
                  "elements of the local phase")
       ->check(CLI::PositiveNumber);
+  app.add_option("--send-windows", conf.send_windows,
+                 "Global phase (with message trimming): send in K rounds, a "
+                 "message in round k if its first receiver lies in the k-th "
+                 "of K equal slices of the destination's vertex range")
+      ->check(CLI::PositiveNumber)
+      ->capture_default_str();
 
   app.add_flag("--model-rebalance", conf.model_rebalance,
                "Second redistribution after the primary load balancing, by "
@@ -372,6 +378,13 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
     if (comm.rank() == 0) {
       std::cerr << "--num-threads > 1 is not supported: the hybrid (MPI + TBB) "
                    "path is being re-ported\n";
+    }
+    MPI_Finalize();
+    std::exit(1);
+  }
+  if (conf.send_windows > 1 && !conf.message_trimming) {
+    if (comm.rank() == 0) {
+      std::cerr << "--send-windows > 1 needs message trimming\n";
     }
     MPI_Finalize();
     std::exit(1);
