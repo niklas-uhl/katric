@@ -40,6 +40,15 @@
 //   rank). Hubs come from each rank's top 1024 by in-degree;
 //   `diag_hub_sample_saturated` = 1 if some rank had all 1024 selected (the
 //   selection is incomplete).
+// - Cost terms of the push as it runs (trimmed messages; for comparing with the
+//   measured per-rank times, e.g. with Caliper's recorder):
+//   `diag_model_send` (elements this rank sends, trimmed, with the sender
+//   ids), `diag_model_messages` (messages sent), `diag_model_build_scan`
+//   (entries scanned to build them: d+(v) per message), `diag_model_recv`
+//   and `diag_model_recv_messages` (what arrives here), `diag_model_handle`
+//   (the targets' side of the intersections here: d+(u) per message and target
+//   u), `diag_model_max_target` (this rank's largest single target: remote
+//   in-neighbors x d+(u)), next to `diag_local_work`.
 #pragma once
 
 #include <algorithm>
@@ -53,6 +62,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include <caliper/cali.h>
@@ -437,6 +447,14 @@ inline void send_diagnostics(graph::Graph& G, Config const& conf) {
   // there, by hub level (not_a_hub last)
   std::vector<std::array<std::uint64_t, levels + 1>> head_degrees(size);
   std::vector<std::uint8_t> max_level(size, 0);
+  // the trimmed push: per head rank s the smallest key of the targets there;
+  // per s what this rank sends: elements, messages, the targets' d+(u)
+  using Key = std::invoke_result_t<decltype(key), VertexHandle>;
+  std::vector<Key> first_key(size);
+  std::vector<std::uint64_t> model_to(3 * size, 0);
+  std::uint64_t model_send = 0;
+  std::uint64_t model_messages = 0;
+  std::uint64_t model_build_scan = 0;
   std::vector<std::size_t> touched;
   std::vector<std::uint64_t> vertex_send;
   for (VertexHandle const v : G.local_vertices()) {
@@ -469,9 +487,11 @@ inline void send_diagnostics(graph::Graph& G, Config const& conf) {
         seen[s] = index;
         head_degrees[s] = {};
         max_level[s] = level;
+        first_key[s] = key(u);
         touched.push_back(s);
       } else {
         max_level[s] = std::max(max_level[s], level);
+        first_key[s] = std::min(first_key[s], key(u));
       }
       head_degrees[s][level] += du;
       for (std::size_t b = 0; b < levels; ++b) {
@@ -492,6 +512,23 @@ inline void send_diagnostics(graph::Graph& G, Config const& conf) {
     std::uint64_t const message = dv + 1;
     for (std::size_t const s : touched) {
       auto const& degrees = head_degrees[s];
+      // trimmed as post_trimmed_messages: the entries from the first target
+      // on; dropped if that is the only one
+      std::uint64_t entries = 0;
+      for (VertexHandle const w : G.local_neighbors(v)) {
+        if (key_v < key(w) && !(key(w) < first_key[s])) {
+          ++entries;
+        }
+      }
+      model_build_scan += dv;
+      if (entries >= 2) {
+        model_send += entries + 1;
+        ++model_messages;
+        model_to[3 * s] += entries + 1;
+        model_to[3 * s + 1] += 1;
+        model_to[3 * s + 2] +=
+            std::reduce(degrees.begin(), degrees.end(), std::uint64_t{0});
+      }
       P(s) += message;
       // marking N+(v) once at s, then scanning each target's N+(u)
       Wp(s) +=
@@ -515,6 +552,29 @@ inline void send_diagnostics(graph::Graph& G, Config const& conf) {
     profiling::counter_add(name.c_str(), static_cast<std::int64_t>(value));
   };
   add("diag_local_work", local_work);
+  add("diag_model_send", model_send);
+  add("diag_model_messages", model_messages);
+  add("diag_model_build_scan", model_build_scan);
+  std::array<std::uint64_t, 3> model_here{};
+  MPI_Reduce_scatter_block(model_to.data(), model_here.data(), 3, MPI_UINT64_T,
+                           MPI_SUM, comm);
+  add("diag_model_recv", model_here[0]);
+  add("diag_model_recv_messages", model_here[1]);
+  add("diag_model_handle", model_here[2]);
+  // the largest single target: every remote in-neighbor's message reads N+(u)
+  std::uint64_t max_target = 0;
+  for (VertexHandle const u : G.local_vertices()) {
+    auto const key_u = key(u);
+    std::uint64_t remote_in = 0;
+    for (VertexHandle const w : G.local_neighbors(u)) {
+      if (!numbering.is_local(w) && key(w) < key_u) {
+        ++remote_in;
+      }
+    }
+    max_target = std::max(max_target,
+                          remote_in * out_degree[numbering.to_local_index(u)]);
+  }
+  add("diag_model_max_target", max_target);
   add("diag_push_send",
       std::reduce(vertex_send.begin(), vertex_send.end(), std::uint64_t{0}));
   std::size_t const top = std::min<std::size_t>(100, vertex_send.size());

@@ -1,0 +1,38 @@
+# Does a cost model of the push as it runs find the slowest rank? IDPD balances the merge work of the intersections
+# per target, but the measured loss sits elsewhere (handle-rule_26_12_16, hash-multi, slowest rank vs average): twitter
+# local phase 3.5 vs 0.45 s, build + post 9.9 vs 4.6 s; uk build + post 5.1 vs 0.5 s (heavy sender), handle 4.4 vs
+# 1.1 s. --send-diagnostics now also reports per rank, after load balancing: diag_model_send / _messages / _build_scan
+# (the trimmed messages it sends), diag_model_recv / _recv_messages / _handle (what arrives: the targets' d+(u) per
+# message and target, = wedge_checks), diag_model_max_target (its largest single target: remote in-neighbors x d+(u)),
+# next to diag_local_work and IDPD's rank_cost. Checked locally: model = run counters exactly.
+# Per-rank values from Caliper's recorder (environment, see straggler.suite.yaml): one file per rank in
+# load-model-perrank/ below the submit directory, with Caliper's default unique names (date-time_pid); the three runs'
+# files are told apart by their time stamps and by matching counter sums against each run's counters.json. Please pull
+# that directory too.
+# hash-multi, DiTriC, current defaults otherwise, direct, grid degree exchange, 2 iterations (read the second).
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment load-model --cores 576 --pack-jobs --pack-name load-model --max-job-time 30m --test
+name: load-model
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    send-diagnostics: true
+    iterations: 2
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_DIRECTORY: load-model-perrank
