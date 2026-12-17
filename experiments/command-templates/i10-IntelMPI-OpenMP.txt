@@ -1,4 +1,6 @@
 echo "[LOG] Starting ${jobname}"
+# Intel MPI's launcher needs more file descriptors than the default soft limit for some hundred ranks
+ulimit -n $$(ulimit -Hn)
 start=$$(date +%s.%N)
 OMP_NUM_THREADS=${threads_per_rank} OMP_PLACES=cores OMP_PROC_BIND=close I_MPI_PIN_CELL=core I_MPI_PIN_DOMAIN=${threads_per_rank}:compact I_MPI_JOB_TIMEOUT=${timeout} ${env} mpiexec -n ${mpi_ranks} ${cmd}
 end=$$(date +%s.%N)
