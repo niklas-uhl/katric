@@ -1,0 +1,26 @@
+# Primary cost in-degree x out-degree (IOD, the push work at the head with hash / hash-multi: one hash of N+(u) per
+# message, Σ over in-neighbors of d+(u)) against IDPD, each with the default --rebalance-threshold 1.5 and with 1
+# (always redistribute). DiTriC, current defaults otherwise, 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov just run-i10-experiment iod --cores 128 --pack-jobs --pack-name iod
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+# iod-diag.suite.yaml has the balance counters at larger rank counts.
+name: iod
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 20m}
+  uk-2007: {time_limit: 30m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: [IDPD, IOD]
+    rebalance-threshold: [1.5, 1]
+    iterations: 2

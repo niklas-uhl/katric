@@ -59,10 +59,10 @@ enum class IntersectionMethod {
 };
 enum class TaskPoolType { std_thread, task_group };
 /// The cost of a vertex for the primary load balancing,
-/// `--primary-cost-function` (PATRIC's cost functions N, DPD and IDPD; `none`
-/// turns the load balancing off). See vertex_costs()
-/// (katric/phases/load_balancing.h).
-enum class CostFunction { none, N, DPD, IDPD };
+/// `--primary-cost-function` (PATRIC's cost functions N, DPD and IDPD; IOD =
+/// in-degree x out-degree; `none` turns the load balancing off). See
+/// vertex_costs() (katric/phases/load_balancing.h).
+enum class CostFunction { none, N, DPD, IDPD, IOD };
 /// What the primary load balancing checks before computing the cost,
 /// `--rebalance-precheck`. See primary_load_balancing().
 enum class RebalancePrecheck {

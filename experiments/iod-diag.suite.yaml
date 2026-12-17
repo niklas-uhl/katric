@@ -1,0 +1,27 @@
+# Balance of IDPD vs IOD partitions at rank counts beyond one node (see iod.suite.yaml): --hot-target-diagnostics
+# counters (handling work per rank, htd_handle_work) and the local phase's wedge checks, --diagnostics-only (stops
+# after the local phase, so it runs oversubscribed on one node). Rank max/avg from the aggregated counters.
+#   BUILD_DIR=$HOME/katric/build-liskov just run-i10-experiment iod-diag --cores 128 576 1536 --pack-jobs --pack-name iod-diag
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: iod-diag
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 15m}
+  uk-2007: {time_limit: 25m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: [IDPD, IOD]
+    rebalance-threshold: 1
+    hot-target-diagnostics: true
+    diagnostics-only: true
+    iterations: 1
