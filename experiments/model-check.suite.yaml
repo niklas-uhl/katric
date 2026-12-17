@@ -1,0 +1,45 @@
+# Why did --model-rebalance make twitter and uk slower (model-rebalance_26_12_17)? Before the second move the model saw
+# max/avg 2.08 (twitter) / 1.95 (uk); after it, the slowest handling (twitter 6.19 -> 11.29 s) and local phase (uk
+# 4.72 -> 5.93 s) got worse. Hypothesis: the model depends on the partition (local vs remote edges, send
+# destinations), and the move changes the costs it balanced. Check: --send-diagnostics on the final graph (after the
+# second move) reports the same model terms per rank (diag_model_*, diag_local_work, diag_idpd_post); with Caliper's
+# recorder per rank next to the measured phase times, without and with the step. If the hypothesis holds, the model
+# terms after the move are imbalanced where the times are.
+# Per-rank files: model-check-perrank/{off,on}/ below the submit directory (Caliper's default unique names; the two
+# inputs of a config are told apart by time stamp and counter sums). Please pull that directory too.
+# hash-multi, DiTriC, current defaults otherwise, direct, grid degree exchange, 2 iterations (read the second).
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment model-check --cores 576 --pack-jobs --pack-name model-check --max-job-time 30m --test
+name: model-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 4m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    send-diagnostics: true
+    iterations: 2
+    ENV: &perrank
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_DIRECTORY: model-check-perrank/off
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    model-rebalance: true
+    send-diagnostics: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: model-check-perrank/on
