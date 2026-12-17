@@ -157,6 +157,12 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "--replicate-hot-targets: offer a pair only with at least "
                  "this many in-neighbors of the target on the sender rank")
       ->check(CLI::PositiveNumber);
+  app.add_flag("--hot-target-diagnostics", conf.hot_target_diagnostics,
+               "Preprocessing: per-rank counters of the handling work that "
+               "replicating targets could move (DiTriC only)");
+  app.add_flag("--diagnostics-only", conf.diagnostics_only,
+               "Stop after the local phase (counters only; the triangle "
+               "count is incomplete)");
   app.add_flag("--handle-diagnostics", conf.handle_diagnostics,
                "Global phase: time the intersections, count the elements "
                "they touch and the targets' hits");

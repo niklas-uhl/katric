@@ -1,0 +1,32 @@
+# How much of each rank's handling work replicating targets could move (--hot-target-diagnostics, counters htd_* in
+# preprocessing/hot_target_diagnostics, per rank through the Caliper recorder): handling work, its top 1/10/100
+# targets, the work and volume of (target, sender rank) pairs with >= 2/4/16 in-neighbors on one rank, untrimmed send
+# volume; plus the local phase's counters. --diagnostics-only stops after the local phase: counters only, so large
+# rank counts can run oversubscribed on one node (the IDPD partition depends only on the graph and the rank count).
+# DiTriC, current defaults otherwise, 1 iteration. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov just run-i10-experiment hot-target-diag --cores 128 576 1536 --pack-jobs --pack-name hot-target-diag
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: hot-target-diag
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 15m}
+  uk-2007: {time_limit: 25m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    hot-target-diagnostics: true
+    diagnostics-only: true
+    iterations: 1
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_DIRECTORY: hot-target-diag-perrank

@@ -55,6 +55,10 @@ auto count_triangles(kagen::Graph const& input,
   } else {
     local_phase(G, conf, triangles);
     log_memory(conf.log_memory, "local_phase", comm);
+    if (conf.diagnostics_only) {
+      // counters only: the global phase is skipped, the count is incomplete
+      return reduce(triangles, comm);
+    }
     global_ids(G, conf);
     log_memory(conf.log_memory, "global_ids", comm);
     Replicas const replicas = replicate_hot_targets(G, conf, hot);

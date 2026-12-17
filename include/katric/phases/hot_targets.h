@@ -10,6 +10,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <functional>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -267,6 +269,104 @@ auto select_hot_targets(graph::Graph const& G, Config const& conf,
   profiling::counter_add("hot_target_moved_work",
                          static_cast<std::int64_t>(moved));
   return hot;
+}
+
+/// `--hot-target-diagnostics` (region `hot_target_diagnostics`, DiTriC): how
+/// much of this rank's handling work replication could move, on the undirected
+/// graph before the orientation by `key`, as in select_hot_targets(). A target
+/// u's work is (remote in-neighbors) x d+(u); a pair (u, A) is u with its
+/// in-neighbors on rank A, work c x d+(u) for c of them, volume d+(u) (N+(u)
+/// sent to A once). Counters per rank: `htd_handle_work`, `htd_send_volume`
+/// (untrimmed: d+(v) x destination ranks), `htd_top{1,10,100}` (work of the
+/// heaviest targets), `htd_pairs_ge{2,4,16}_work` / `_volume` (pairs with at
+/// least that many in-neighbors on one rank; all pairs: the handling work),
+/// `htd_pairs_volume` (all pairs), `htd_max_pair_work`, `htd_targets` (with
+/// remote in-neighbors).
+template <typename Key>
+void hot_target_diagnostics(graph::Graph const& G, Config const& conf,
+                            Key const& key) {
+  if (conf.contraction) {
+    throw std::invalid_argument(
+        "--hot-target-diagnostics needs DiTriC (no --contraction)");
+  }
+  CALI_CXX_MARK_SCOPE("hot_target_diagnostics");
+  std::vector<std::uint64_t> target_work;
+  std::uint64_t handle_work = 0;
+  std::uint64_t send_volume = 0;
+  std::uint64_t pairs_volume = 0;
+  std::uint64_t max_pair_work = 0;
+  constexpr std::array<std::uint64_t, 3> thresholds{2, 4, 16};
+  std::array<std::uint64_t, 3> pair_work{};
+  std::array<std::uint64_t, 3> pair_volume{};
+  std::vector<int> in_ranks;
+  std::vector<int> out_ranks;
+  for (graph::VertexHandle const u : G.local_vertices()) {
+    auto const key_u = key(u);
+    std::uint64_t out = 0;
+    in_ranks.clear();
+    out_ranks.clear();
+    for (graph::VertexHandle const x : G.local_neighbors(u)) {
+      if (key_u < key(x)) {
+        ++out;
+        if (G.is_ghost(x)) {
+          out_ranks.push_back(G.owner(x));
+        }
+      } else if (G.is_ghost(x)) {
+        in_ranks.push_back(G.owner(x));
+      }
+    }
+    std::ranges::sort(out_ranks);
+    send_volume += out * static_cast<std::uint64_t>(
+                             std::unique(out_ranks.begin(), out_ranks.end()) -
+                             out_ranks.begin());
+    if (in_ranks.empty() || out == 0) {
+      continue;
+    }
+    target_work.push_back(in_ranks.size() * out);
+    handle_work += in_ranks.size() * out;
+    std::ranges::sort(in_ranks);
+    for (std::size_t i = 0; i < in_ranks.size();) {
+      std::size_t j = i;
+      while (j < in_ranks.size() && in_ranks[j] == in_ranks[i]) {
+        ++j;
+      }
+      std::uint64_t const c = j - i;
+      pairs_volume += out;
+      max_pair_work = std::max(max_pair_work, c * out);
+      for (std::size_t t = 0; t < thresholds.size(); ++t) {
+        if (c >= thresholds[t]) {
+          pair_work[t] += c * out;
+          pair_volume[t] += out;
+        }
+      }
+      i = j;
+    }
+  }
+  std::ranges::sort(target_work, std::greater<>{});
+  auto const top = [&](std::size_t k) {
+    std::uint64_t sum = 0;
+    for (std::size_t i = 0; i < std::min(k, target_work.size()); ++i) {
+      sum += target_work[i];
+    }
+    return static_cast<std::int64_t>(sum);
+  };
+  auto const add = [](char const* name, std::uint64_t value) {
+    profiling::counter_add(name, static_cast<std::int64_t>(value));
+  };
+  add("htd_handle_work", handle_work);
+  add("htd_send_volume", send_volume);
+  profiling::counter_add("htd_top1", top(1));
+  profiling::counter_add("htd_top10", top(10));
+  profiling::counter_add("htd_top100", top(100));
+  add("htd_pairs_ge2_work", pair_work[0]);
+  add("htd_pairs_ge4_work", pair_work[1]);
+  add("htd_pairs_ge16_work", pair_work[2]);
+  add("htd_pairs_ge2_volume", pair_volume[0]);
+  add("htd_pairs_ge4_volume", pair_volume[1]);
+  add("htd_pairs_ge16_volume", pair_volume[2]);
+  add("htd_pairs_volume", pairs_volume);
+  add("htd_max_pair_work", max_pair_work);
+  add("htd_targets", target_work.size());
 }
 
 /// The out-neighborhoods of other ranks' hot targets that this rank's vertices

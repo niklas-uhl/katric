@@ -46,6 +46,9 @@ inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
     CALI_CXX_MARK_SCOPE("degree_exchange");
     G.exchange_ghost_degrees(conf.degree_exchange, MessageTag::Orientation);
   }
+  if (conf.hot_target_diagnostics) {
+    hot_target_diagnostics(G, conf, degree_key(G));
+  }
   HotTargets hot = select_hot_targets(G, conf, degree_key(G));
   {
     CALI_CXX_MARK_SCOPE("orientation");

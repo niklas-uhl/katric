@@ -317,6 +317,13 @@ struct Config {
   /// and intersects for them with a replica of N+(u).
   double hot_target_factor = 0.0;
   std::size_t hot_target_min_in = 4;
+  /// Per-rank counters of the handling work replication could move
+  /// (`--hot-target-diagnostics`, see hot_target_diagnostics()).
+  bool hot_target_diagnostics = false;
+  /// Stop after the local phase (`--diagnostics-only`): for the counters of
+  /// the preprocessing and the local phase at many ranks; the triangle count
+  /// is incomplete.
+  bool diagnostics_only = false;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see
   /// katric/phases/send_diagnostics.h). Takes the degree exchange out of
