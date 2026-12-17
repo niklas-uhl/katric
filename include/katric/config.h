@@ -312,9 +312,11 @@ struct Config {
   double model_send_weight = 1.0;
   /// Hot-target replication (`--replicate-hot-targets F`, 0 = off; DiTriC
   /// without contraction, see katric/phases/hot_targets.h): a rank above F x
-  /// the average handling work replicates its heaviest targets' N+(u) to the
-  /// ranks of their remote in-neighbors.
+  /// the average load offers pairs (target u, sender rank A) with at least
+  /// `--hot-target-min-in` in-neighbors of u on A; A accepts up to the average
+  /// and intersects for them with a replica of N+(u).
   double hot_target_factor = 0.0;
+  std::size_t hot_target_min_in = 4;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see
   /// katric/phases/send_diagnostics.h). Takes the degree exchange out of

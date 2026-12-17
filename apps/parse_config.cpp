@@ -148,10 +148,15 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "--model-rebalance: factor on the send terms")
       ->check(CLI::NonNegativeNumber);
   app.add_option("--replicate-hot-targets", conf.hot_target_factor,
-                 "Global phase: ranks above this factor x the average "
-                 "handling work replicate their heaviest targets' "
-                 "out-neighborhoods to the senders (0: off; DiTriC only)")
+                 "Global phase: ranks above this factor x the average load "
+                 "hand the intersections of (target, sender rank) pairs to "
+                 "the senders, with a replica of the target's "
+                 "out-neighborhood (0: off; DiTriC only)")
       ->check(CLI::NonNegativeNumber);
+  app.add_option("--hot-target-min-in", conf.hot_target_min_in,
+                 "--replicate-hot-targets: offer a pair only with at least "
+                 "this many in-neighbors of the target on the sender rank")
+      ->check(CLI::PositiveNumber);
   app.add_flag("--handle-diagnostics", conf.handle_diagnostics,
                "Global phase: time the intersections, count the elements "
                "they touch and the targets' hits");

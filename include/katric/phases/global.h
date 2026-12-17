@@ -246,8 +246,8 @@ private:
 
 /// Handles a received message [v, N+(v)...] (global ids, ascending; with
 /// contraction only v's cut out-edges): for every local vertex u in it, records
-/// the triangles (v, u, w) for w in N+(v) ∩ N+(u). Replicated targets (`hot`)
-/// are left to v's rank.
+/// the triangles (v, u, w) for w in N+(v) ∩ N+(u). Targets replicated to v's
+/// rank (`hot`) are left to it.
 inline void process_message(graph::Graph const& G,
                             Config const& conf,
                             HotTargets const& hot,
@@ -267,6 +267,7 @@ inline void process_message(graph::Graph const& G,
       max_key_appended ? std::pair(message[message.size() - 2], message.back())
                        : std::pair(graph::VertexId{0}, graph::VertexId{0});
   KASSERT(!G.is_local_id(v));
+  int const sender = hot.empty() ? -1 : G.owner_of_id(v);
   KASSERT(std::ranges::is_sorted(entries));
   // `--intersection-method hash`: the message is hashed once, at its first
   // target, and every target's N+(u) is probed against it
@@ -284,7 +285,7 @@ inline void process_message(graph::Graph const& G,
     std::size_t targets = 0;
     for (graph::VertexId const u_global : entries) {
       if (!G.is_local_id(u_global) ||
-          hot.is_replicated(G.to_local_index(G.handle(u_global)))) {
+          hot.skips(G.to_local_index(G.handle(u_global)), sender)) {
         continue;
       }
       std::size_t const neighbors =
@@ -302,7 +303,7 @@ inline void process_message(graph::Graph const& G,
       continue;
     }
     graph::VertexHandle const u = G.handle(u_global);
-    if (hot.is_replicated(G.to_local_index(u))) {
+    if (hot.skips(G.to_local_index(u), sender)) {
       continue;  // intersected at v's rank
     }
     auto const u_neighbors = G.global_neighbors(u);

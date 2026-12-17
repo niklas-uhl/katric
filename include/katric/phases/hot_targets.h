@@ -1,19 +1,22 @@
 // Hot-target replication (`--replicate-hot-targets F`, DiTriC without
-// contraction): a rank whose handling work in the global phase is above F times
-// the average sends the out-neighborhoods N+(u) of its heaviest targets u to
-// the ranks of u's remote in-neighbors. There, the intersection N+(v) ∩ N+(u)
-// for each in-neighbor v runs at v's rank (in the send loop), and u is left out
-// of v's messages; u's rank skips it when handling. Each triangle (v, u, w) is
-// still found once: at u's rank if u is not replicated, at v's rank otherwise.
+// contraction), per pair of a target u and a sender rank A: a rank whose load
+// is above F times the average offers its targets' handling to the ranks of
+// their remote in-neighbors, the pairs with the most in-neighbors on A first;
+// A accepts up to its spare capacity. For an accepted pair, u's rank sends
+// N+(u) to A, A intersects N+(v) ∩ N+(u) for its in-neighbors v of u in the
+// send loop and leaves u out of v's messages, and u's rank skips u in messages
+// from A (the owner of v). Each triangle (v, u, w) is still found once: at v's
+// rank if the pair (u, owner(v)) is accepted, at u's rank otherwise.
 #pragma once
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <numeric>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -29,25 +32,86 @@
 
 namespace katric {
 
-/// The targets this rank replicates: a flag per local vertex, and for each
-/// replicated vertex the ranks of its remote in-neighbors. Empty when off.
-struct HotTargets {
-  std::vector<bool> replicated;  // per local index; empty when off
-  std::vector<std::pair<std::size_t, std::vector<int>>> destinations;
+/// The pairs this rank hands off as a target's rank: per replicated local
+/// vertex u the sender ranks that intersect for it (ascending). Empty when off.
+class HotTargets {
+public:
+  static constexpr std::uint32_t none =
+      std::numeric_limits<std::uint32_t>::max();
 
-  [[nodiscard]] auto is_replicated(std::size_t local_index) const -> bool {
-    return !replicated.empty() && replicated[local_index];
+  [[nodiscard]] auto empty() const -> bool { return destinations_.empty(); }
+  /// Whether u's rank leaves the edge (v, u) to v's rank `sender`.
+  [[nodiscard]] auto skips(std::size_t local_index, int sender) const -> bool {
+    if (destinations_.empty() || slot_[local_index] == none) {
+      return false;
+    }
+    return std::ranges::binary_search(destinations_[slot_[local_index]].second,
+                                      sender);
   }
+  [[nodiscard]] auto destinations() const
+      -> std::vector<std::pair<std::size_t, std::vector<int>>> const& {
+    return destinations_;
+  }
+  /// Adds sender `rank` for local vertex `local_index` (any order).
+  void add(std::size_t num_local_vertices, std::size_t local_index, int rank) {
+    if (slot_.empty()) {
+      slot_.assign(num_local_vertices, none);
+    }
+    if (slot_[local_index] == none) {
+      slot_[local_index] = static_cast<std::uint32_t>(destinations_.size());
+      destinations_.emplace_back(local_index, std::vector<int>{});
+    }
+    destinations_[slot_[local_index]].second.push_back(rank);
+  }
+  void finish() {
+    for (auto& [index, ranks] : destinations_) {
+      std::ranges::sort(ranks);
+    }
+  }
+
+private:
+  std::vector<std::uint32_t> slot_;  // per local index; empty when none
+  std::vector<std::pair<std::size_t, std::vector<int>>> destinations_;
 };
+
+/// One sparse all-to-all of a buffer per rank (empty: nothing sent); calls
+/// `on_part(source, part)` for each received part.
+template <typename OnPart>
+void exchange_buffers(graph::Graph const& G,
+                      std::vector<std::vector<std::uint64_t>> const& buffers,
+                      MessageTag tag,
+                      OnPart&& on_part) {
+  std::vector<std::pair<int, std::span<std::uint64_t const>>> messages;
+  for (std::size_t rank = 0; rank < buffers.size(); ++rank) {
+    if (!buffers[rank].empty()) {
+      messages.emplace_back(static_cast<int>(rank),
+                            std::span<std::uint64_t const>(buffers[rank]));
+    }
+  }
+  std::vector<std::uint64_t> part;
+  dstl::sparse_alltoall(
+      dstl::sparse_alltoall_algorithm::nbx, messages,
+      [&](kamping::v2::probe_result probe) {
+        int const source = probe.source();
+        part.resize(static_cast<std::size_t>(probe.count<std::uint64_t>().value()));
+        kamping::v2::mrecv(std::span<std::uint64_t>(part), std::move(probe));
+        on_part(source, std::span<std::uint64_t const>(part));
+      },
+      tag, G.comm());
+}
 
 /// Selection (region `hot_targets`), on the undirected graph after the degree
 /// exchange, before the orientation by `key` (the in-edges are dropped then).
-/// A local vertex u's handling work is (remote in-neighbors) x d+(u): the
-/// elements of N+(u) intersected per message that targets u (`wedge_checks` of
-/// the global phase). A rank above `factor` x the average replicates its
-/// targets by decreasing work until it is not. Collective. Counters:
-/// `hot_target_rank_work` (before), `hot_targets`, `hot_target_moved_work`,
-/// `hot_target_destinations` (replicas to send).
+/// Collective. A rank's load is target_unit x its handling work (sum over its
+/// targets u of remote in-neighbors x d+(u)) + sent_element x its untrimmed
+/// send volume (sum over its vertices v of d+(v) x destination ranks); units
+/// as in model_cost (load_balancing.h). A rank above F x the average offers
+/// pairs (u, A) with at least `--hot-target-min-in` in-neighbors of u on A,
+/// most in-neighbors first, up to twice its excess; A accepts by the same order
+/// while its load stays at most the average; the offering rank takes accepted
+/// pairs until its excess is covered. Counters: `hot_target_load`,
+/// `hot_target_offers` (sent), `hot_target_accepted` (as sender),
+/// `hot_target_pairs` and `hot_target_moved_work` (as target).
 template <typename Key>
 auto select_hot_targets(graph::Graph const& G, Config const& conf,
                         Key const& key) -> HotTargets {
@@ -60,68 +124,148 @@ auto select_hot_targets(graph::Graph const& G, Config const& conf,
         "--replicate-hot-targets needs DiTriC (no --contraction)");
   }
   CALI_CXX_MARK_SCOPE("hot_targets");
+  constexpr double target_unit = 5.0;    // model_cost::target_unit
+  constexpr double sent_element = 15.0;  // model_cost::sent_element
   std::size_t const n = G.num_local_vertices();
-  std::vector<std::uint64_t> work(n, 0);
-  std::uint64_t rank_work = 0;
+  auto const size = static_cast<std::size_t>(G.comm().size());
+  std::vector<std::uint64_t> out_degree(n, 0);
+  std::uint64_t handle_work = 0;
+  std::uint64_t send_volume = 0;
+  std::vector<int> ranks;
   for (graph::VertexHandle const u : G.local_vertices()) {
     auto const key_u = key(u);
     std::uint64_t out = 0;
     std::uint64_t remote_in = 0;
+    ranks.clear();
     for (graph::VertexHandle const x : G.local_neighbors(u)) {
       if (key_u < key(x)) {
         ++out;
+        if (G.is_ghost(x)) {
+          ranks.push_back(G.owner(x));
+        }
       } else if (G.is_ghost(x)) {
         ++remote_in;
       }
     }
-    work[G.to_local_index(u)] = remote_in * out;
-    rank_work += remote_in * out;
+    std::ranges::sort(ranks);
+    auto const destinations = static_cast<std::uint64_t>(
+        std::unique(ranks.begin(), ranks.end()) - ranks.begin());
+    out_degree[G.to_local_index(u)] = out;
+    handle_work += remote_in * out;
+    send_volume += out * destinations;
   }
-  std::uint64_t total_work = 0;
-  MPI_Allreduce(&rank_work, &total_work, 1, MPI_UINT64_T, MPI_SUM,
+  double const load = target_unit * static_cast<double>(handle_work) +
+                      sent_element * static_cast<double>(send_volume);
+  double total_load = 0.0;
+  MPI_Allreduce(&load, &total_load, 1, MPI_DOUBLE, MPI_SUM,
                 G.comm().mpi_handle());
-  double const limit = conf.hot_target_factor *
-                       static_cast<double>(total_work) /
-                       static_cast<double>(G.comm().size());
-  hot.replicated.assign(n, false);
-  std::uint64_t moved_work = 0;
-  std::uint64_t num_destinations = 0;
-  if (static_cast<double>(rank_work) > limit) {
-    std::vector<std::size_t> order(n);
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    std::ranges::sort(order, [&](std::size_t a, std::size_t b) {
-      return work[a] > work[b];
-    });
-    std::uint64_t remaining = rank_work;
-    for (std::size_t const index : order) {
-      if (static_cast<double>(remaining) <= limit || work[index] == 0) {
-        break;
+  double const average = total_load / static_cast<double>(size);
+  double const excess = load - conf.hot_target_factor * average;
+  // offers (u, A, in-neighbors of u on A, work), most in-neighbors first
+  std::vector<std::tuple<std::size_t, int, std::uint64_t, double>> offers;
+  if (excess > 0.0) {
+    for (graph::VertexHandle const u : G.local_vertices()) {
+      std::uint64_t const out = out_degree[G.to_local_index(u)];
+      if (out == 0) {
+        continue;
       }
-      remaining -= work[index];
-      moved_work += work[index];
-      hot.replicated[index] = true;
-      graph::VertexHandle const u = G.numbering().local_handle(index);
       auto const key_u = key(u);
-      std::vector<int> ranks;
+      ranks.clear();
       for (graph::VertexHandle const x : G.local_neighbors(u)) {
         if (G.is_ghost(x) && key(x) < key_u) {
           ranks.push_back(G.owner(x));
         }
       }
       std::ranges::sort(ranks);
-      ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
-      num_destinations += ranks.size();
-      hot.destinations.emplace_back(index, std::move(ranks));
+      for (std::size_t i = 0; i < ranks.size();) {
+        std::size_t j = i;
+        while (j < ranks.size() && ranks[j] == ranks[i]) {
+          ++j;
+        }
+        if (j - i >= conf.hot_target_min_in) {
+          offers.emplace_back(G.to_local_index(u), ranks[i], j - i,
+                              target_unit * static_cast<double>((j - i) * out));
+        }
+        i = j;
+      }
+    }
+    std::ranges::sort(offers, [](auto const& a, auto const& b) {
+      return std::pair(std::get<2>(a), std::get<3>(a)) >
+             std::pair(std::get<2>(b), std::get<3>(b));
+    });
+    double offered = 0.0;
+    std::size_t count = 0;
+    while (count < offers.size() && offered < 2.0 * excess) {
+      offered += std::get<3>(offers[count++]);
+    }
+    offers.resize(count);
+  }
+  // round 1: offers [u, in-neighbors, d+(u)] to the senders
+  std::vector<std::vector<std::uint64_t>> buffers(size);
+  for (auto const& [index, rank, in, work] : offers) {
+    auto& buffer = buffers[static_cast<std::size_t>(rank)];
+    buffer.push_back(G.global_id(G.numbering().local_handle(index)));
+    buffer.push_back(in);
+    buffer.push_back(out_degree[index]);
+  }
+  // received offers (in-neighbors, work, source, u)
+  std::vector<std::tuple<std::uint64_t, double, int, std::uint64_t>> received;
+  exchange_buffers(G, buffers, MessageTag::HotTargetOffers,
+                   [&](int source, std::span<std::uint64_t const> part) {
+                     for (std::size_t i = 0; i < part.size(); i += 3) {
+                       received.emplace_back(
+                           part[i + 1],
+                           target_unit *
+                               static_cast<double>(part[i + 1] * part[i + 2]),
+                           source, part[i]);
+                     }
+                   });
+  std::ranges::sort(received, std::greater<>{});
+  // round 2: accepts [u] back, while this rank stays at most at the average
+  for (auto& buffer : buffers) {
+    buffer.clear();
+  }
+  double accepted_work = 0.0;
+  std::size_t accepted = 0;
+  for (auto const& [in, work, source, u] : received) {
+    if (load + accepted_work + work > average) {
+      continue;
+    }
+    accepted_work += work;
+    ++accepted;
+    buffers[static_cast<std::size_t>(source)].push_back(u);
+  }
+  // accepted pairs (local index, sender) of this rank's offers
+  std::vector<std::pair<std::size_t, int>> taken;
+  exchange_buffers(G, buffers, MessageTag::HotTargetAccepts,
+                   [&](int source, std::span<std::uint64_t const> part) {
+                     for (std::uint64_t const u : part) {
+                       taken.emplace_back(G.to_local_index(G.handle(u)),
+                                          source);
+                     }
+                   });
+  std::ranges::sort(taken);
+  double moved = 0.0;
+  std::size_t pairs = 0;
+  for (auto const& [index, rank, in, work] : offers) {
+    if (moved >= excess) {
+      break;
+    }
+    if (std::ranges::binary_search(taken, std::pair(index, rank))) {
+      hot.add(n, index, rank);
+      moved += work;
+      ++pairs;
     }
   }
-  profiling::counter_add("hot_target_rank_work",
-                         static_cast<std::int64_t>(rank_work));
-  profiling::counter_add("hot_targets",
-                         static_cast<std::int64_t>(hot.destinations.size()));
+  hot.finish();
+  profiling::counter_add("hot_target_load", static_cast<std::int64_t>(load));
+  profiling::counter_add("hot_target_offers",
+                         static_cast<std::int64_t>(offers.size()));
+  profiling::counter_add("hot_target_accepted",
+                         static_cast<std::int64_t>(accepted));
+  profiling::counter_add("hot_target_pairs", static_cast<std::int64_t>(pairs));
   profiling::counter_add("hot_target_moved_work",
-                         static_cast<std::int64_t>(moved_work));
-  profiling::counter_add("hot_target_destinations",
-                         static_cast<std::int64_t>(num_destinations));
+                         static_cast<std::int64_t>(moved));
   return hot;
 }
 
@@ -176,7 +320,7 @@ private:
   std::vector<graph::VertexId> entries_;
 };
 
-/// After global_ids(): sends each hot target's N+(u) to its destinations (one
+/// After global_ids(): sends each hot target's N+(u) to its accepting senders (one
 /// sparse all-to-all; region `replicate_hot_targets`, counters
 /// `replica_entries_sent`, `replicas_received`, `replica_entries_received`).
 /// Collective when `--replicate-hot-targets` is on.
@@ -191,7 +335,7 @@ inline auto replicate_hot_targets(graph::Graph const& G,
   auto const size = static_cast<std::size_t>(G.comm().size());
   std::vector<std::vector<graph::VertexId>> buffers(size);
   std::size_t sent = 0;
-  for (auto const& [index, ranks] : hot.destinations) {
+  for (auto const& [index, ranks] : hot.destinations()) {
     graph::VertexHandle const u = G.numbering().local_handle(index);
     auto const neighbors = G.global_neighbors(u);
     for (int const rank : ranks) {
@@ -202,23 +346,11 @@ inline auto replicate_hot_targets(graph::Graph const& G,
       sent += neighbors.size();
     }
   }
-  std::vector<std::pair<int, std::span<graph::VertexId const>>> messages;
-  for (std::size_t rank = 0; rank < size; ++rank) {
-    if (!buffers[rank].empty()) {
-      messages.emplace_back(static_cast<int>(rank),
-                            std::span<graph::VertexId const>(buffers[rank]));
-    }
-  }
   std::vector<graph::VertexId> records;
-  std::vector<graph::VertexId> part;
-  dstl::sparse_alltoall(
-      dstl::sparse_alltoall_algorithm::nbx, messages,
-      [&](kamping::v2::probe_result probe) {
-        part.resize(static_cast<std::size_t>(probe.count<graph::VertexId>().value()));
-        kamping::v2::mrecv(std::span<graph::VertexId>(part), std::move(probe));
-        records.insert(records.end(), part.begin(), part.end());
-      },
-      MessageTag::HotTargetReplicas, G.comm());
+  exchange_buffers(G, buffers, MessageTag::HotTargetReplicas,
+                   [&](int /*source*/, std::span<std::uint64_t const> part) {
+                     records.insert(records.end(), part.begin(), part.end());
+                   });
   replicas.build(records);
   profiling::counter_add("replica_entries_sent", static_cast<std::int64_t>(sent));
   profiling::counter_add("replicas_received",

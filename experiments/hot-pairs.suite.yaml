@@ -1,0 +1,35 @@
+# Hot-target replication per (target u, sender rank A) pair (--replicate-hot-targets F, --hot-target-min-in k): a rank
+# above F x the average load (handling work + untrimmed send volume, model_cost units) offers pairs with >= k
+# in-neighbors of u on A, most in-neighbors first; A accepts while its load stays at most the average. Accepted pairs:
+# N+(u) replicated to A, A intersects in the send loop (replica_ns), u's rank skips u for messages from A.
+# Follow-up to hot-targets_26_12_17 (whole-vertex replication: exchange volume on twitter, work piled on uk's heavy
+# sender). Configs: without, F = 1.2 and F = 1.0 with k = 4. hash-multi, DiTriC, current defaults otherwise, direct,
+# grid degree exchange, 2 iterations (read the second). Same inputs as hot-targets.
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment hot-pairs --cores 576 --pack-jobs --pack-name hot-pairs --max-job-time 30m --test
+name: hot-pairs
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    replicate-hot-targets: [1.2, 1.0]
+    hot-target-min-in: 4
+    iterations: 2
