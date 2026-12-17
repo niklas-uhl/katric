@@ -14,6 +14,8 @@
 # hash-multi, DiTriC, current defaults otherwise, direct, grid degree exchange, 2 iterations (read the second).
 # Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
 #   just run-supermuc-experiment load-model --cores 576 --pack-jobs --pack-name load-model --max-job-time 30m --test
+# Rerun (outputs apart from the first run's: data in load-model_2_<date>, per-rank files in load-model-perrank-2/):
+#   just run-supermuc-experiment load-model --cores 576 --pack-jobs --pack-name load-model --suffix 2 --max-job-time 30m --test
 name: load-model
 executable: apps/katric
 output_path_option_name: caliper-output
@@ -38,4 +40,4 @@ config:
     ENV:
       CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
       CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
-      CALI_RECORDER_DIRECTORY: load-model-perrank
+      CALI_RECORDER_DIRECTORY: load-model-perrank-2
