@@ -307,6 +307,11 @@ struct Config {
   /// one slice's N+(u) at a time (`--send-windows`; 1 = in vertex order).
   /// The rounds are not synchronized across ranks.
   std::size_t send_windows = 1;
+  /// Local phase: per tail v with at least two heads, mark N+(v) once in a
+  /// flag array over the local vertices and ghosts and probe each head's
+  /// N+(u) (`--local-flags`; work d+(v) + Σ d+(u) instead of the merges'
+  /// Σ (d+(v) + d+(u))). Otherwise every edge is merged.
+  bool local_flags = false;
   /// Global phase: time the intersections, count the elements they touch and
   /// how often each local vertex is a target (`--handle-diagnostics`;
   /// counters in `global_phase`, see global.h).

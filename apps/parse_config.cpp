@@ -139,6 +139,10 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "With --overlap-local-phase: poll after this many intersected "
                  "elements of the local phase")
       ->check(CLI::PositiveNumber);
+  app.add_flag("--local-flags", conf.local_flags,
+               "Local phase: mark N+(v) once per tail (with >= 2 heads) in a "
+               "flag array and probe each head's N+(u), instead of merging "
+               "per edge");
   app.add_option("--send-windows", conf.send_windows,
                  "Global phase (with message trimming): send in K rounds, a "
                  "message in round k if its first receiver lies in the k-th "

@@ -1,0 +1,27 @@
+# Local phase with one flag array per tail (--local-flags: mark N+(v) once, probe each head's N+(u); work d+(v) +
+# Σ d+(u) instead of Σ (d+(v) + d+(u))) against merging per edge, with the primary costs IDPD and IOD (in-degree x
+# out-degree, which charges no tail term), --rebalance-threshold 1. DiTriC, current defaults otherwise, 2 iterations.
+# Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-lf just run-i10-experiment iod-local-flags --cores 128 --pack-jobs --pack-name iod-local-flags
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: iod-local-flags
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 20m}
+  uk-2007: {time_limit: 30m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: [IDPD, IOD]
+    rebalance-threshold: 1
+    local-flags: [false, true]
+    iterations: 2
