@@ -47,8 +47,6 @@
 #include <mpi/thread_level.hpp>
 #include <string_view>
 
-#include <tbb/global_control.h>
-#include <tbb/task_arena.h>
 
 #include "./algorithm.h"
 #include "./build_info.h"
@@ -93,8 +91,6 @@ auto main(int argc, char* argv[]) -> int {
     katric::Config conf =
         parse_config(std::span{argv, static_cast<std::size_t>(argc)}, comm);
     size_t expected_triangles = 0;
-    tbb::global_control global_limit(
-        tbb::global_control::max_allowed_parallelism, conf.num_threads);
 
     // Caliper: region times and counters aggregated across ranks, iterations
     // annotated as a loop; Adiak holds the run metadata

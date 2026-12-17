@@ -5,7 +5,6 @@ option(KATRIC_BUILD_APPS "Build the katric executable" ON)
 option(KATRIC_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 option(KATRIC_BINARY_INTERSECTION_RECURSIVE "Use recursion in binary search intersection" OFF)
 option(KATRIC_ENABLE_CLANG_TIDY "Run clang-tidy (.clang-tidy) on katric's own sources while building" OFF)
-option(KATRIC_FETCH_TBB "Build the pinned oneTBB from source (shared) instead of using the system's" OFF)
 option(KATRIC_ENABLE_FORMAT_CMAKE "Fetch Format.cmake and provide the format/check-format/fix-format targets" OFF)
 # Competitors behind katric's benchmark interface (--algorithm <name>, notes/competitors.md), each opt-in
 option(KATRIC_COMPETITOR_TRIC "Build TriC (Ghosh & Halappanavar) into katric as --algorithm tric" OFF)
@@ -21,7 +20,9 @@ set(KATRIC_ACTIVE_LOG_LEVEL "INFO" CACHE STRING
 set_property(CACHE KATRIC_ACTIVE_LOG_LEVEL PROPERTY STRINGS TRACE DEBUG INFO WARN ERROR CRITICAL OFF)
 set(KASSERT_ASSERTION_LEVEL $<IF:$<CONFIG:Debug>,30,0> CACHE STRING "KASSERT assertion level")
 
-# MPI and TBB come from the system (TBB from source with KATRIC_FETCH_TBB), everything else is fetched.
+# MPI comes from the system, everything else is fetched. No oneTBB while the hybrid (MPI + TBB) path is being
+# re-ported: linking it alone cost each process its startup (the system oneTBB loads Intel's libtcm, whose hwloc
+# topology load took ~1 s per process on a 256-thread node and serialized across processes).
 find_package(MPI REQUIRED)
 
 add_subdirectory(extern)
@@ -63,9 +64,7 @@ target_link_libraries(
             BriefKAsten::BriefKAsten
             caliper
             adiak
-            # last: a system TBB adds e.g. /opt/homebrew/include, which must not shadow pinned fmt/spdlog/abseil headers
-            MPI::MPI_CXX
-            TBB::tbb)
+            MPI::MPI_CXX)
 # KASSERT_ASSERTION_LEVEL is applied by kassert itself (it is the default level of the instance, see extern/).
 target_compile_definitions(katric-lib INTERFACE SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_${KATRIC_ACTIVE_LOG_LEVEL})
 if(KATRIC_BINARY_INTERSECTION_RECURSIVE)
