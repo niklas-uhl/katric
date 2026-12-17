@@ -14,6 +14,7 @@ enum class MessageTag {
   LoadBalancing = 5,
   Orientation = 31,
   ModelCostOutDegree = 6,  // ghost out-degrees for --model-rebalance
+  HotTargetReplicas = 7,  // N+(u) of hot targets, --replicate-hot-targets
   SendDiagnostics = 40,  // ghost out-degrees for --send-diagnostics, right after the degrees
 };
 

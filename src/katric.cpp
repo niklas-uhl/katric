@@ -14,6 +14,7 @@
 #include "katric/graph/graph.h"
 #include "katric/memory_log.h"
 #include "katric/phases/global.h"
+#include "katric/phases/hot_targets.h"
 #include "katric/phases/load_balancing.h"
 #include "katric/phases/local.h"
 #include "katric/phases/preprocessing.h"
@@ -41,13 +42,14 @@ auto count_triangles(kagen::Graph const& input,
   if (conf.send_diagnostics) {
     send_diagnostics(G, conf);
   }
-  preprocessing(G, conf);
+  HotTargets const hot = preprocessing(G, conf);
   log_memory(conf.log_memory, "preprocessing", comm);
   if (conf.overlap_local_phase) {
     // the local phase runs inside the global phase, on the kept handles
     global_ids(G, conf);
     log_memory(conf.log_memory, "global_ids", comm);
-    global_phase(G, conf, threshold, triangles);
+    Replicas const replicas = replicate_hot_targets(G, conf, hot);
+    global_phase(G, conf, threshold, triangles, hot, replicas);
     G.release_handles();
     log_memory(conf.log_memory, "global_phase", comm);
   } else {
@@ -55,7 +57,8 @@ auto count_triangles(kagen::Graph const& input,
     log_memory(conf.log_memory, "local_phase", comm);
     global_ids(G, conf);
     log_memory(conf.log_memory, "global_ids", comm);
-    global_phase(G, conf, threshold, triangles);
+    Replicas const replicas = replicate_hot_targets(G, conf, hot);
+    global_phase(G, conf, threshold, triangles, hot, replicas);
     log_memory(conf.log_memory, "global_phase", comm);
   }
   return reduce(triangles, comm);

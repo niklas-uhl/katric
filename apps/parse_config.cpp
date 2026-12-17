@@ -147,6 +147,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   app.add_option("--model-send-weight", conf.model_send_weight,
                  "--model-rebalance: factor on the send terms")
       ->check(CLI::NonNegativeNumber);
+  app.add_option("--replicate-hot-targets", conf.hot_target_factor,
+                 "Global phase: ranks above this factor x the average "
+                 "handling work replicate their heaviest targets' "
+                 "out-neighborhoods to the senders (0: off; DiTriC only)")
+      ->check(CLI::NonNegativeNumber);
   app.add_flag("--handle-diagnostics", conf.handle_diagnostics,
                "Global phase: time the intersections, count the elements "
                "they touch and the targets' hits");

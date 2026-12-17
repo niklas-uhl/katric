@@ -1,0 +1,28 @@
+# Hot-target replication (--replicate-hot-targets F): a rank whose handling work (remote in-neighbors x d+(u) over its
+# targets u) is above F x the average sends N+(u) of its heaviest targets to the ranks of u's remote in-neighbors; the
+# intersections for those edges run at the senders, in the send loop (counter replica_ns, taken out of send_ns).
+# Selection counters in preprocessing/hot_targets, the exchange in replicate_hot_targets.
+# Configs: without, F = 1.2, F = 1.0. hash-multi, DiTriC, current defaults otherwise, direct, grid degree exchange,
+# 2 iterations (read the second). Same inputs as model-rebalance.
+# Build: exp/send-diagnostics in its own build dir. Test partition, 1 job:
+#   just run-supermuc-experiment hot-targets --cores 576 --pack-jobs --pack-name hot-targets --max-job-time 30m --test
+name: hot-targets
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 3m}
+  uk-2007: {time_limit: 3m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    replicate-hot-targets: [0, 1.2, 1.0]
+    iterations: 2

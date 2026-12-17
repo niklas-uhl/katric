@@ -34,6 +34,7 @@
 #include "katric/indirect_message_queue.h"
 #include "katric/intersection.h"
 #include "katric/message_statistics.h"
+#include "katric/phases/hot_targets.h"
 #include "katric/phases/local.h"
 #include "katric/triangle_counter.h"
 
@@ -245,9 +246,11 @@ private:
 
 /// Handles a received message [v, N+(v)...] (global ids, ascending; with
 /// contraction only v's cut out-edges): for every local vertex u in it, records
-/// the triangles (v, u, w) for w in N+(v) ∩ N+(u).
+/// the triangles (v, u, w) for w in N+(v) ∩ N+(u). Replicated targets (`hot`)
+/// are left to v's rank.
 inline void process_message(graph::Graph const& G,
                             Config const& conf,
+                            HotTargets const& hot,
                             std::span<graph::VertexId const> message,
                             GlobalPhaseCounters& counters,
                             TriangleCounter& triangles,
@@ -280,7 +283,8 @@ inline void process_message(graph::Graph const& G,
     // `min-side` two that scan their N+(u))
     std::size_t targets = 0;
     for (graph::VertexId const u_global : entries) {
-      if (!G.is_local_id(u_global)) {
+      if (!G.is_local_id(u_global) ||
+          hot.is_replicated(G.to_local_index(G.handle(u_global)))) {
         continue;
       }
       std::size_t const neighbors =
@@ -298,6 +302,9 @@ inline void process_message(graph::Graph const& G,
       continue;
     }
     graph::VertexHandle const u = G.handle(u_global);
+    if (hot.is_replicated(G.to_local_index(u))) {
+      continue;  // intersected at v's rank
+    }
     auto const u_neighbors = G.global_neighbors(u);
     // nothing to intersect (CETRIC: u has no cut edges)
     if (u_neighbors.empty()) {
@@ -383,11 +390,14 @@ inline auto make_message(graph::Graph const& G, graph::VertexHandle v)
 /// reused) with `post(message, destination)` and counts the entries (incl. the
 /// sender id) not sent against sending N+(v) whole, and the messages not sent
 /// at all. `scanned_entries` counts the entries of N+(v) scanned to build the
-/// messages (all of N+(v) once per destination).
-template <typename Post>
+/// messages (all of N+(v) once per destination). Targets for which
+/// `skip_target(u)` holds (replicated hot targets, intersected here) do not
+/// count as receivers; a destination with only such targets gets no message.
+template <typename Post, typename SkipTarget>
 void post_trimmed_messages(graph::Graph const& G,
                            graph::VertexHandle v,
                            Post&& post,
+                           SkipTarget const& skip_target,
                            std::vector<graph::VertexId>& message,
                            std::size_t& trimmed_entries,
                            std::size_t& dropped_messages,
@@ -407,12 +417,19 @@ void post_trimmed_messages(graph::Graph const& G,
     // the heads of one destination are consecutive (see global_phase)
     int const destination = G.owner_of_id(neighbors[run_begin]);
     graph::VertexId const destination_end = G.range_of(destination).second;
-    auto first = key(run_begin);
-    std::size_t run_end = run_begin + 1;
+    std::optional<decltype(key(0))> receiver;
+    std::size_t run_end = run_begin;
     for (; run_end < neighbors.size() && neighbors[run_end] < destination_end;
          ++run_end) {
-      first = std::min(first, key(run_end));
+      if (!skip_target(neighbors[run_end])) {
+        receiver = receiver ? std::min(*receiver, key(run_end)) : key(run_end);
+      }
     }
+    if (!receiver) {
+      run_begin = run_end;
+      continue;
+    }
+    auto const first = *receiver;
     message.clear();
     message.push_back(G.global_id(v));
     scanned_entries += neighbors.size();
@@ -603,7 +620,9 @@ void report_briefkasten_counters(Queue const& queue,
 inline void global_phase(graph::Graph const& G,
                          Config const& conf,
                          std::size_t threshold,
-                         TriangleCounter& triangles) {
+                         TriangleCounter& triangles,
+                         HotTargets const& hot = {},
+                         Replicas const& replicas = {}) {
   CALI_CXX_MARK_SCOPE("global_phase");
   GlobalPhaseCounters counters;
   // Time spent building and posting messages and handling received ones (the
@@ -637,7 +656,7 @@ inline void global_phase(graph::Graph const& G,
   }
   auto on_message = [&](std::span<graph::VertexId const> message) {
     auto const start = clock::now();
-    process_message(G, conf, message, counters, triangles,
+    process_message(G, conf, hot, message, counters, triangles,
                     diagnostics ? &*diagnostics : nullptr,
                     kept_sets ? &*kept_sets : nullptr);
     handle_time += clock::now() - start;
@@ -647,6 +666,58 @@ inline void global_phase(graph::Graph const& G,
   std::size_t trimmed_entries = 0;
   std::size_t dropped_messages = 0;
   std::size_t scanned_entries = 0;
+  // `--replicate-hot-targets`: the intersections with replicated targets, run
+  // in the send loop (time taken out of send_ns)
+  clock::duration replica_time{};
+  std::int64_t replica_wedge_checks = 0;
+  std::vector<std::pair<graph::VertexId, std::span<graph::VertexId const>>>
+      replica_targets;
+  auto const is_replica = [&](graph::VertexId u) {
+    return !replicas.empty() && replicas.contains(u);
+  };
+  // the intersections N+(v) ∩ N+(u) for v's replicated targets u (hashing
+  // N+(v) once for several, as hash-multi does for a message)
+  auto const intersect_replicas = [&](graph::VertexHandle v) {
+    auto const start = clock::now();
+    auto const neighbors = G.global_neighbors(v);
+    replica_targets.clear();
+    for (graph::VertexId const u : neighbors) {
+      if (!G.is_local_id(u)) {
+        if (auto const u_neighbors = replicas.find(u)) {
+          replica_targets.emplace_back(u, *u_neighbors);
+        }
+      }
+    }
+    bool const hash =
+        conf.intersection_method == IntersectionMethod::hash ||
+        ((conf.intersection_method == IntersectionMethod::hash_multi ||
+          conf.intersection_method == IntersectionMethod::min_side) &&
+         replica_targets.size() >= 2);
+    auto& set = thread_hash_set();
+    if (hash) {
+      set.fill(neighbors);
+    }
+    graph::VertexId const v_global = G.global_id(v);
+    for (auto const& [u, u_neighbors] : replica_targets) {
+      counters.wedge_checks += static_cast<std::int64_t>(u_neighbors.size());
+      counters.intersection_size_global +=
+          static_cast<std::int64_t>(neighbors.size() + u_neighbors.size());
+      replica_wedge_checks += static_cast<std::int64_t>(u_neighbors.size());
+      auto on_triangle = [&](graph::VertexId w) {
+        counters.triangles++;
+        triangles.record(Triangle{v_global, u, w});
+      };
+      if (hash) {
+        set.probe(u_neighbors, on_triangle);
+      } else {
+        merge_intersection(u_neighbors, neighbors, on_triangle);
+      }
+    }
+    if (hash) {
+      set.clear(neighbors);
+    }
+    replica_time += clock::now() - start;
+  };
   // The send loop and the termination, with `post(message, destination)`,
   // `poll()` and `terminate()` (returns once all ranks are done) of the queue.
   auto const exchange = [&](auto&& queue_post, auto&& poll, auto&& terminate) {
@@ -669,7 +740,8 @@ inline void global_phase(graph::Graph const& G,
       if (conf.pseudo2core && neighbors.size() < 2) {
         counters.skipped_nodes++;
       } else if (conf.message_trimming) {
-        post_trimmed_messages(G, v, post, trimmed_message, trimmed_entries,
+        post_trimmed_messages(G, v, post, is_replica, trimmed_message,
+                              trimmed_entries,
                               dropped_messages, scanned_entries,
                               conf.handle_diagnostics);
       } else {
@@ -680,13 +752,16 @@ inline void global_phase(graph::Graph const& G,
         // (legacy's last_proc, without looking up every head's owner).
         graph::VertexId destination_end = 0;
         for (graph::VertexId const w : neighbors) {
-          if (G.is_local_id(w) || w < destination_end) {
+          if (G.is_local_id(w) || w < destination_end || is_replica(w)) {
             continue;
           }
           int const destination = G.owner_of_id(w);
           destination_end = G.range_of(destination).second;
           post(std::span<graph::VertexId const>(message), destination);
         }
+      }
+      if (!replicas.empty()) {
+        intersect_replicas(v);
       }
       auto const poll_start = clock::now();
       auto const handle_before = handle_time;
@@ -781,6 +856,11 @@ inline void global_phase(graph::Graph const& G,
   auto const ns = [](clock::duration d) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
   };
+  if (conf.hot_target_factor > 0.0) {
+    send_time -= replica_time;
+    profiling::counter_add("replica_ns", ns(replica_time));
+    profiling::counter_add("replica_wedge_checks", replica_wedge_checks);
+  }
   profiling::counter_add("send_ns", ns(send_time));
   // the posting part of send_ns; building the messages = send_ns - post_ns
   profiling::counter_add("post_ns", ns(post_time));

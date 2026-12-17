@@ -310,6 +310,11 @@ struct Config {
   /// model_load_balancing()); `--model-send-weight` scales its send terms.
   bool model_rebalance = false;
   double model_send_weight = 1.0;
+  /// Hot-target replication (`--replicate-hot-targets F`, 0 = off; DiTriC
+  /// without contraction, see katric/phases/hot_targets.h): a rank above F x
+  /// the average handling work replicates its heaviest targets' N+(u) to the
+  /// ranks of their remote in-neighbors.
+  double hot_target_factor = 0.0;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see
   /// katric/phases/send_diagnostics.h). Takes the degree exchange out of
