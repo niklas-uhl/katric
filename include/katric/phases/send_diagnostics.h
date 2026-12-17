@@ -48,7 +48,8 @@
 //   and `diag_model_recv_messages` (what arrives here), `diag_model_handle`
 //   (the targets' side of the intersections here: d+(u) per message and target
 //   u), `diag_model_max_target` (this rank's largest single target: remote
-//   in-neighbors x d+(u)), next to `diag_local_work`.
+//   in-neighbors x d+(u)), next to `diag_local_work`; `diag_idpd_post`: IDPD's
+//   cost on the final distribution (its `rank_cost` is the input's).
 #pragma once
 
 #include <algorithm>
@@ -561,20 +562,27 @@ inline void send_diagnostics(graph::Graph& G, Config const& conf) {
   add("diag_model_recv", model_here[0]);
   add("diag_model_recv_messages", model_here[1]);
   add("diag_model_handle", model_here[2]);
-  // the largest single target: every remote in-neighbor's message reads N+(u)
+  // the largest single target: every remote in-neighbor's message reads N+(u);
+  // and IDPD on the final distribution (Σ over in-neighbors w of d+(w) +
+  // d+(u), exact out-degrees)
   std::uint64_t max_target = 0;
+  std::uint64_t idpd_post = 0;
   for (VertexHandle const u : G.local_vertices()) {
     auto const key_u = key(u);
+    std::uint64_t const du = out_degree[numbering.to_local_index(u)];
     std::uint64_t remote_in = 0;
     for (VertexHandle const w : G.local_neighbors(u)) {
-      if (!numbering.is_local(w) && key(w) < key_u) {
-        ++remote_in;
+      if (key(w) < key_u) {
+        idpd_post += d_out(w) + du;
+        if (!numbering.is_local(w)) {
+          ++remote_in;
+        }
       }
     }
-    max_target = std::max(max_target,
-                          remote_in * out_degree[numbering.to_local_index(u)]);
+    max_target = std::max(max_target, remote_in * du);
   }
   add("diag_model_max_target", max_target);
+  add("diag_idpd_post", idpd_post);
   add("diag_push_send",
       std::reduce(vertex_send.begin(), vertex_send.end(), std::uint64_t{0}));
   std::size_t const top = std::min<std::size_t>(100, vertex_send.size());

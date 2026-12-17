@@ -5,6 +5,8 @@
 # (the trimmed messages it sends), diag_model_recv / _recv_messages / _handle (what arrives: the targets' d+(u) per
 # message and target, = wedge_checks), diag_model_max_target (its largest single target: remote in-neighbors x d+(u)),
 # next to diag_local_work and IDPD's rank_cost. Checked locally: model = run counters exactly.
+# Rerun 2026-12-17 (after load-model_26_12_17): + diag_idpd_post (IDPD's cost per rank on the final distribution;
+# rank_cost is the input's), R-MAT at 5 min (--send-diagnostics made its iteration 80 s; the 2nd hit the 2 min limit).
 # Per-rank values from Caliper's recorder (environment, see straggler.suite.yaml): one file per rank in
 # load-model-perrank/ below the submit directory, with Caliper's default unique names (date-time_pid); the three runs'
 # files are told apart by their time stamps and by matching counter sums against each run's counters.json. Please pull
@@ -23,6 +25,7 @@ graphs:
   - import: edge-weight-check
 input_settings:
   typerhg: {min_cores: 100000}
+  rmat_n16: {time_limit: 5m}
   twitter: {time_limit: 3m}
   uk-2007: {time_limit: 3m}
 config:
