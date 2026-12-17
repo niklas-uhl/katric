@@ -33,6 +33,10 @@ auto count_triangles(kagen::Graph const& input,
   log_memory(conf.log_memory, "input_graph", comm);
   G = primary_load_balancing(std::move(G), conf);  // vertices move: a new graph
   log_memory(conf.log_memory, "primary_load_balancing", comm);
+  if (conf.model_rebalance) {
+    G = model_load_balancing(std::move(G), conf);
+    log_memory(conf.log_memory, "model_load_balancing", comm);
+  }
   std::size_t const threshold = get_threshold(G, conf);
   if (conf.send_diagnostics) {
     send_diagnostics(G, conf);

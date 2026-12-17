@@ -141,6 +141,12 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "elements of the local phase")
       ->check(CLI::PositiveNumber);
 
+  app.add_flag("--model-rebalance", conf.model_rebalance,
+               "Second redistribution after the primary load balancing, by "
+               "a cost model of the push on the moved graph");
+  app.add_option("--model-send-weight", conf.model_send_weight,
+                 "--model-rebalance: factor on the send terms")
+      ->check(CLI::NonNegativeNumber);
   app.add_flag("--handle-diagnostics", conf.handle_diagnostics,
                "Global phase: time the intersections, count the elements "
                "they touch and the targets' hits");

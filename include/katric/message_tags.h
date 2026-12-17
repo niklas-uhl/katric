@@ -13,6 +13,7 @@ enum class MessageTag {
       1,  // ghost out-degrees for the cost function, right after the degrees
   LoadBalancing = 5,
   Orientation = 31,
+  ModelCostOutDegree = 6,  // ghost out-degrees for --model-rebalance
   SendDiagnostics = 40,  // ghost out-degrees for --send-diagnostics, right after the degrees
 };
 

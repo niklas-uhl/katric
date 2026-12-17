@@ -305,6 +305,11 @@ struct Config {
   /// how often each local vertex is a target (`--handle-diagnostics`;
   /// counters in `global_phase`, see global.h).
   bool handle_diagnostics = false;
+  /// A second redistribution after the primary load balancing, by a cost of
+  /// the push as it runs on the moved graph (`--model-rebalance`, see
+  /// model_load_balancing()); `--model-send-weight` scales its send terms.
+  bool model_rebalance = false;
+  double model_send_weight = 1.0;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see
   /// katric/phases/send_diagnostics.h). Takes the degree exchange out of
