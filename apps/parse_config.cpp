@@ -29,7 +29,6 @@
 #include <vector>
 
 #include <mpi.h>
-#include <tbb/task_arena.h>
 #include <CLI/CLI.hpp>
 #include <CLI/Error.hpp>
 #include <CLI/Validators.hpp>
@@ -331,7 +330,7 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
     std::exit(1);
   }
   if (conf.num_threads == 0) {
-    conf.num_threads = tbb::this_task_arena::max_concurrency();
+    conf.num_threads = 1;  // all cores of the hybrid path, see below
   }
   if (conf.num_threads > 1) {
     // the phases are sequential; the options of the hybrid path
