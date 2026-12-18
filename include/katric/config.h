@@ -328,6 +328,11 @@ struct Config {
   /// how often each local vertex is a target (`--handle-diagnostics`;
   /// counters in `global_phase`, see global.h).
   bool handle_diagnostics = false;
+  /// Global phase: handle every received message a second time right away,
+  /// without counting (`--handle-twice`; counter `handle_again_ns`): the same
+  /// intersections with the lists in the cache, i.e. the most that a better
+  /// order of the messages could gain. Distorts the total time.
+  bool handle_twice = false;
   /// A second redistribution after the primary load balancing, by a cost of
   /// the push as it runs on the moved graph (`--model-rebalance`, see
   /// model_load_balancing()); `--model-send-weight` scales its send terms.

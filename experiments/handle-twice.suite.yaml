@@ -1,0 +1,30 @@
+# How much could handling gain at most from a better order of the messages (staging received messages and grouping them by
+# target)? --handle-twice handles each message a second time right away, with all lists in the cache: compare the counters
+# handle_again_ns and handle_first_ns in global_phase. The total time means nothing here.
+# DiTriC, direct, grid degree exchange, hash-multi, IOD, 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-twice just run-i10-experiment handle-twice --cores 128 --pack-jobs --pack-name handle-twice
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: handle-twice
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {time_limit: 3m}
+  twitter: {time_limit: 5m}
+  uk-2007: {time_limit: 5m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    handle-twice: true
+    iterations: 2

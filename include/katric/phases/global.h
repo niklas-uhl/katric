@@ -690,11 +690,23 @@ inline void global_phase(graph::Graph const& G,
     diagnostics.emplace();
     diagnostics->hits.assign(G.num_local_vertices(), 0);
   }
+  // `--handle-twice`: the first and the second pass (both in `handle_time`)
+  clock::duration first_handle_time{};
+  clock::duration handle_again_time{};
+  GlobalPhaseCounters uncounted;
+  TriangleCounter uncounted_triangles;
   auto on_message = [&](std::span<graph::VertexId const> message) {
     auto const start = clock::now();
     process_message(G, conf, hot, message, counters, triangles,
                     diagnostics ? &*diagnostics : nullptr,
                     kept_sets ? &*kept_sets : nullptr);
+    if (conf.handle_twice) {
+      auto const again = clock::now();
+      first_handle_time += again - start;
+      process_message(G, conf, hot, message, uncounted, uncounted_triangles,
+                      nullptr, kept_sets ? &*kept_sets : nullptr);
+      handle_again_time += clock::now() - again;
+    }
     handle_time += clock::now() - start;
   };
   // message trimming: the message being built, and what was not sent
@@ -937,6 +949,10 @@ inline void global_phase(graph::Graph const& G,
   auto const ns = [](clock::duration d) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
   };
+  if (conf.handle_twice) {
+    profiling::counter_add("handle_first_ns", ns(first_handle_time));
+    profiling::counter_add("handle_again_ns", ns(handle_again_time));
+  }
   if (replicates_hot_targets(conf)) {
     send_time -= replica_time;
     profiling::counter_add("replica_ns", ns(replica_time));
