@@ -312,6 +312,12 @@ struct Config {
   /// N+(u) (`--local-flags`; work d+(v) + Σ d+(u) instead of the merges'
   /// Σ (d+(v) + d+(u))). Otherwise every edge is merged.
   bool local_flags = false;
+  /// Primary load balancing: when the vertices move, move only their out-edges,
+  /// with the heads' degrees (`--move-out-edges`), so that preprocessing needs
+  /// neither a degree exchange nor an orientation. DiTriC only, and not with
+  /// the options that need the undirected graph afterwards (see
+  /// moves_out_edges(), katric/phases/load_balancing.h).
+  bool move_out_edges = false;
   /// Global phase: time the intersections, count the elements they touch and
   /// how often each local vertex is a target (`--handle-diagnostics`;
   /// counters in `global_phase`, see global.h).

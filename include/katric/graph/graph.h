@@ -363,6 +363,17 @@ private:
   std::vector<Neighbor> adjncy_;
 };
 
+/// The out-edges of a contiguous range of vertices, in global ids, with the
+/// undirected degrees of their endpoints: what the load balancing moves with
+/// `--move-out-edges` (to_out_edges(), Graph::from_out_edges()).
+struct OutEdges {
+  std::pair<VertexId, VertexId> vertex_range;
+  std::vector<std::size_t> xadj;
+  std::vector<VertexId> heads;
+  std::vector<Degree> head_degrees;  // per entry of heads
+  std::vector<Degree> degrees;       // per vertex
+};
+
 /// A rank's graph on handles: the neighbors of the local vertices and the
 /// parts the building steps add, each available from its step on (checked by
 /// assertions): the undirected degrees (exchange_ghost_degrees()), the
@@ -390,7 +401,50 @@ public:
   static auto from_kagen(kagen::Graph const& input, kamping::v2::comm_view comm)
       -> Graph {
     KASSERT(input.representation == kagen::GraphRepresentation::CSR);
-    auto const [first, last] = input.vertex_range;
+    // copied: the input is only read (the harness reuses it for every
+    // iteration), and KaGen's SInt need not be std::size_t (unsigned long long
+    // vs. unsigned long)
+    return build(input.vertex_range, {input.xadj.begin(), input.xadj.end()},
+                 input.adjncy, comm);
+  }
+
+  /// The oriented graph of a rank's out-edges, as after orient() without the
+  /// ghosts' out-edges: the ghosts are only the cut out-edges' heads, and the
+  /// degrees are known (those of the ghosts come with the edges). Otherwise as
+  /// from_kagen(). Collective. Consumes `edges`.
+  static auto from_out_edges(OutEdges&& edges, kamping::v2::comm_view comm)
+      -> Graph {
+    OutEdges input = std::move(edges);
+    KASSERT(input.head_degrees.size() == input.heads.size());
+    Graph G =
+        build(input.vertex_range, std::move(input.xadj), input.heads, comm);
+    KASSERT(input.degrees.size() == G.num_local_vertices());
+    G.local_undirected_degrees_ = std::move(input.degrees);
+    G.ghost_undirected_degrees_.resize(G.num_ghosts());
+    std::size_t edge = 0;
+    for (std::size_t index = 0; index < G.local_.num_vertices(); ++index) {
+      for (VertexHandle const u : G.local_.neighbors(index)) {
+        if (G.numbering_.is_ghost(u)) {
+          G.ghost_undirected_degrees_[G.numbering_.to_ghost_index(u)] =
+              input.head_degrees[edge];
+        }
+        ++edge;
+      }
+    }
+    G.degrees_exchanged_ = true;
+    G.oriented_ = true;
+    return G;
+  }
+
+private:
+  /// The graph of from_kagen() and from_out_edges(): the vertices `range` with
+  /// the neighborhoods (`xadj`, `heads`) in global ids.
+  template <typename Id>
+  static auto build(std::pair<Id, Id> range,
+                    std::vector<std::size_t> xadj,
+                    std::vector<Id> const& heads,
+                    kamping::v2::comm_view comm) -> Graph {
+    auto const [first, last] = range;
     // an empty range may have any first and last
     LocalNumbering local(
         dstl::distribution(first < last ? last - first : 0, comm), comm);
@@ -402,7 +456,7 @@ public:
     std::vector<VertexId> ghost_ids;
     {
       absl::flat_hash_set<VertexId> ghosts;
-      for (auto const gid : input.adjncy) {
+      for (auto const gid : heads) {
         if (is_cut(gid)) {
           ghosts.insert(static_cast<VertexId>(gid));
         }
@@ -417,23 +471,20 @@ public:
       auto const handle = numbering.ghost_handle(index);
       ghost_handles.emplace(numbering.global_id(handle), handle);
     }
-    std::vector<VertexHandle> adjncy(input.adjncy.size());
-    for (std::size_t position = 0; position < input.adjncy.size();
-         ++position) {
-      auto const gid = static_cast<VertexId>(input.adjncy[position]);
+    std::vector<VertexHandle> adjncy(heads.size());
+    for (std::size_t position = 0; position < heads.size(); ++position) {
+      auto const gid = static_cast<VertexId>(heads[position]);
       adjncy[position] =
           is_cut(gid) ? ghost_handles.at(gid) : numbering.handle(gid);
     }
-    // copied: the input is only read (the harness reuses it for every
-    // iteration), and KaGen's SInt need not be std::size_t (unsigned long long
-    // vs. unsigned long)
-    std::vector<std::size_t> xadj(input.xadj.begin(), input.xadj.end());
     if (xadj.empty()) {
       xadj.push_back(0);
     }
     KASSERT(xadj.size() == numbering.num_local_vertices() + 1);
     return {std::move(numbering), {std::move(xadj), std::move(adjncy)}};
   }
+
+public:
 
   [[nodiscard]] auto numbering() const -> VertexNumbering const& {
     return numbering_;
@@ -517,6 +568,9 @@ public:
   [[nodiscard]] auto has_undirected_degrees() const -> bool {
     return degrees_exchanged_;
   }
+
+  /// Whether only out-edges are left (after orient(), or from_out_edges()).
+  [[nodiscard]] auto is_oriented() const -> bool { return oriented_; }
 
   [[nodiscard]] auto has_ghost_out_edges() const -> bool {
     return has_ghost_out_edges_;
@@ -853,6 +907,30 @@ inline auto to_kagen_graph(Graph&& G) -> kagen::Graph {
     input.xadj.push_back(input.adjncy.size());
   }
   return input;
+}
+
+/// The out-edges of the undirected graph `G`, by its kept orientation
+/// (keep_orientation()), with the degrees, which must be exchanged. Consumes
+/// `G`: its arrays are freed on return.
+inline auto to_out_edges(Graph&& G) -> OutEdges {
+  Graph graph = std::move(G);
+  graph.orient_by_kept(false);
+  OutEdges edges;
+  edges.vertex_range = graph.numbering().local_range();
+  edges.xadj.reserve(graph.num_local_vertices() + 1);
+  edges.heads.reserve(graph.num_local_edges());
+  edges.head_degrees.reserve(graph.num_local_edges());
+  edges.degrees.reserve(graph.num_local_vertices());
+  edges.xadj.push_back(0);
+  for (VertexHandle const v : graph.local_vertices()) {
+    for (VertexHandle const u : graph.local_neighbors(v)) {
+      edges.heads.push_back(graph.global_id(u));
+      edges.head_degrees.push_back(graph.undirected_degree(u));
+    }
+    edges.xadj.push_back(edges.heads.size());
+    edges.degrees.push_back(graph.undirected_degree(v));
+  }
+  return edges;
 }
 
 }  // namespace katric::graph

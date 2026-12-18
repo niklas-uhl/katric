@@ -1,0 +1,38 @@
+# twitter and uk-2007-05 with --move-out-edges off and on: the primary load balancing moves only the out-edges, with the
+# heads' degrees, so preprocessing has no degree exchange and no orientation. Compare `total`, `preprocessing`,
+# `primary_load_balancing/build_graph` and `redistribution`. Separate runs for the memory log, which synchronizes the
+# phases (the rank with the most out-edges receives more words than before). Both inputs rebalance at the default
+# threshold. IDPD, --local-flags, DiTriC, current defaults otherwise, 3 iterations (memory: 1). Institute cluster
+# (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-moe just run-i10-experiment move-out-edges --cores 128 --pack-jobs --pack-name move-out-edges
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: move-out-edges
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typermat: {min_cores: 100000}
+  typerhg: {min_cores: 100000}
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 15m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: IDPD
+    local-flags: true
+    move-out-edges: [false, true]
+    iterations: 3
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: IDPD
+    local-flags: true
+    move-out-edges: [false, true]
+    log-memory: true
+    iterations: 1

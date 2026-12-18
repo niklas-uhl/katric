@@ -39,7 +39,8 @@ if(TARGET katric)
   set(example_configs "cetric" "ditric" "ditric-grid" "ditric-dense-exchange" "cetric-grid-exchange"
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
       "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
-      "ditric-credit-elements" "ditric-cost-only")
+      "ditric-credit-elements" "ditric-cost-only" "ditric-move-out-edges"
+      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -58,6 +59,12 @@ if(TARGET katric)
                               --rebalance-threshold 0 --primary-edge-weight 0.25)
   set(args_ditric-cost-only --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
                             --rebalance-threshold 0 --primary-edge-weight 0)
+  # always redistribute, moving only the out-edges (CETRIC: no effect), with and without message trimming
+  set(args_ditric-move-out-edges --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
+                                 --rebalance-threshold 0 --move-out-edges --local-flags)
+  set(args_ditric-move-out-edges-untrimmed ${args_ditric-move-out-edges} --no-message-trimming)
+  set(args_cetric-move-out-edges --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --primary-cost-function IDPD
+                                 --rebalance-threshold 0 --move-out-edges)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements
                                   --buffer-size 256)

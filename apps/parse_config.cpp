@@ -143,6 +143,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "Local phase: mark N+(v) once per tail (with >= 2 heads) in a "
                "flag array and probe each head's N+(u), instead of merging "
                "per edge");
+  app.add_flag("--move-out-edges", conf.move_out_edges,
+               "Primary load balancing: move only the out-edges, with the "
+               "heads' degrees, and skip preprocessing's degree exchange and "
+               "orientation. No effect with --contraction, --model-rebalance, "
+               "--send-diagnostics, the hot-target options or cost function N");
   app.add_option("--send-windows", conf.send_windows,
                  "Global phase (with message trimming): send in K rounds, a "
                  "message in round k if its first receiver lies in the k-th "
