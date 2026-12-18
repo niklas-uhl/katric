@@ -1,6 +1,9 @@
 echo "[LOG] Starting ${jobname}"
 # Intel MPI's launcher needs more file descriptors than the default soft limit for some hundred ranks
 ulimit -n $$(ulimit -Hn)
+# no extended cells in Intel MPI's shared-memory transport: one lock guards their pool, and with 128 ranks waiting for
+# it, posting messages took up to 20x longer in some R-MAT runs
+export I_MPI_SHM_CELL_EXT_NUM_TOTAL=0
 start=$$(date +%s.%N)
 OMP_NUM_THREADS=${threads_per_rank} OMP_PLACES=cores OMP_PROC_BIND=close I_MPI_PIN_CELL=core I_MPI_PIN_DOMAIN=${threads_per_rank}:compact I_MPI_JOB_TIMEOUT=${timeout} ${env} mpiexec -n ${mpi_ranks} ${cmd}
 end=$$(date +%s.%N)

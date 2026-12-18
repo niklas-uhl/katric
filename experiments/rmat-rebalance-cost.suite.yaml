@@ -1,0 +1,26 @@
+# R-MAT: does rebalancing pay below the default threshold (1.5 never rebalances here, 1 always), and with which primary
+# cost, IDPD or IOD? With --local-flags. DiTriC, current defaults otherwise, 3 iterations. Needs the i10 command
+# template's I_MPI_SHM_CELL_EXT_NUM_TOTAL=0. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-lf just run-i10-experiment rmat-rebalance-cost --cores 128 --pack-jobs --pack-name rmat-rebalance-cost
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: rmat-rebalance-cost
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 2m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  twitter: {min_cores: 100000}
+  uk-2007: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: [IDPD, IOD]
+    rebalance-threshold: [1, 1.5]
+    local-flags: true
+    iterations: 3
