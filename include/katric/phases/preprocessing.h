@@ -40,8 +40,10 @@ inline auto degree_key(graph::Graph const& G) {
 /// vertices. Counters (region `preprocessing`) `local_nodes`, `out_edges`,
 /// `cut_out_edges`, `max_out_degree` of the oriented graph. Returns the hot
 /// targets to replicate (`--replicate-hot-targets`, selected between the degree
-/// exchange and the orientation, hubs after the sorting; empty when off).
-inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
+/// exchange and the orientation; the hubs in `hubs`, which are gathered here if
+/// the load balancing did not; empty when off).
+inline auto preprocessing(graph::Graph& G, Config const& conf, HubLists& hubs)
+    -> HotTargets {
   CALI_CXX_MARK_SCOPE("preprocessing");
   HotTargets hot;
   if (!G.is_oriented()) {  // else: --move-out-edges, with the degrees
@@ -67,7 +69,10 @@ inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
     G.sort_neighborhoods();
   }
   if (conf.hot_target_selection == HotTargetSelection::hubs) {
-    hot = select_hubs(G, conf);
+    if (!hubs.gathered) {  // no cost function with degrees
+      hubs = gather_hubs(G, conf, [](std::size_t) { return true; });
+    }
+    hot = own_hubs(G, hubs);
   }
   // the shape of the oriented graph per rank (after any redistribution; the
   // input's is in `ingest`): what the global phase sends
@@ -86,6 +91,12 @@ inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
   profiling::counter_add("max_out_degree",
                          static_cast<std::int64_t>(max_out_degree));
   return hot;
+}
+
+/// preprocessing() without hubs from the load balancing.
+inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
+  HubLists hubs;
+  return preprocessing(G, conf, hubs);
 }
 
 }  // namespace katric

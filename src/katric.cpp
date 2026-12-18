@@ -32,7 +32,8 @@ auto count_triangles(kagen::Graph const& input,
     return graph::Graph::from_kagen(input, comm);
   }();
   log_memory(conf.log_memory, "input_graph", comm);
-  G = primary_load_balancing(std::move(G), conf);  // vertices move: a new graph
+  HubLists hubs;  // --hot-target-selection hubs
+  G = primary_load_balancing(std::move(G), conf, hubs);  // vertices move: a new graph
   log_memory(conf.log_memory, "primary_load_balancing", comm);
   if (conf.model_rebalance) {
     G = model_load_balancing(std::move(G), conf);
@@ -42,13 +43,13 @@ auto count_triangles(kagen::Graph const& input,
   if (conf.send_diagnostics) {
     send_diagnostics(G, conf);
   }
-  HotTargets const hot = preprocessing(G, conf);
+  HotTargets const hot = preprocessing(G, conf, hubs);
   log_memory(conf.log_memory, "preprocessing", comm);
   if (conf.overlap_local_phase) {
     // the local phase runs inside the global phase, on the kept handles
     global_ids(G, conf);
     log_memory(conf.log_memory, "global_ids", comm);
-    Replicas const replicas = replicate_hot_targets(G, conf, hot);
+    Replicas const replicas = replicate_hot_targets(G, conf, hot, hubs);
     global_phase(G, conf, threshold, triangles, hot, replicas);
     G.release_handles();
     log_memory(conf.log_memory, "global_phase", comm);
@@ -61,7 +62,7 @@ auto count_triangles(kagen::Graph const& input,
     }
     global_ids(G, conf);
     log_memory(conf.log_memory, "global_ids", comm);
-    Replicas const replicas = replicate_hot_targets(G, conf, hot);
+    Replicas const replicas = replicate_hot_targets(G, conf, hot, hubs);
     global_phase(G, conf, threshold, triangles, hot, replicas);
     log_memory(conf.log_memory, "global_phase", comm);
   }

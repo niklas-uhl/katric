@@ -42,7 +42,7 @@ if(TARGET katric)
       "ditric-credit-elements" "ditric-cost-only" "ditric-move-out-edges"
       "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "ditric-hot-targets"
       "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid" "ditric-hubs-overlap"
-      "ditric-hubs-move-out-edges" "ditric-hubs-all")
+      "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -79,6 +79,10 @@ if(TARGET katric)
   set(args_ditric-hubs-overlap ${args_ditric-hubs} --overlap-local-phase)
   set(args_ditric-hubs-move-out-edges ${args_ditric-hubs} --primary-cost-function IDPD --rebalance-threshold 0
                                       --move-out-edges --local-flags)
+  # IOD charges the hubs' work to their in-neighbors; without a cost function, preprocessing gathers the hubs
+  set(args_ditric-hubs-iod ${args_ditric-hubs} --primary-cost-function IOD --rebalance-threshold 0 --move-out-edges
+                           --local-flags --intersection-method hash-multi)
+  set(args_ditric-hubs-no-cost ${args_ditric-hubs} --primary-cost-function none)
   set(args_ditric-hubs-all ${args_ditric-hubs} --hub-budget 100)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements

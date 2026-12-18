@@ -1,0 +1,48 @@
+# Hub replication after moving it into the primary load balancing (no extra waits between the phases; with IOD the split
+# charges the hubs' work to their in-neighbors). Compare with cost-intersection (hubs gathered after the graph build and the
+# local phase): IDPD with hubs there 43.1 s on twitter, 32.4 s on uk-2007-05; without hubs 38.4 / 22.8 (IDPD), 36.6 / 18.5 (IOD).
+# DiTriC, direct, grid degree exchange, hash-multi, 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-hubs2 just run-i10-experiment hubs-in-split --cores 128 --pack-jobs --pack-name hubs-in-split
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: hubs-in-split
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {time_limit: 3m}
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 15m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IDPD
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    hub-budget: [0.1, 0.5]
+    iterations: 2
