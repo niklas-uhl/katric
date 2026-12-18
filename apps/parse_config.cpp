@@ -146,7 +146,8 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   app.add_flag("--move-out-edges", conf.move_out_edges,
                "Primary load balancing: move only the out-edges, with the "
                "heads' degrees, and skip preprocessing's degree exchange and "
-               "orientation. No effect with --contraction, --model-rebalance, "
+               "orientation (with --contraction, the in-neighbors move as "
+               "well). No effect with --model-rebalance, "
                "--send-diagnostics, --hot-target-diagnostics, "
                "--replicate-hot-targets (selection load) or cost function N");
   app.add_option("--send-windows", conf.send_windows,

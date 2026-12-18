@@ -40,7 +40,7 @@ if(TARGET katric)
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
       "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
       "ditric-credit-elements" "ditric-cost-only" "ditric-move-out-edges"
-      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "ditric-hot-targets"
+      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "cetric-move-out-edges-new" "ditric-hot-targets"
       "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid" "ditric-hubs-overlap"
       "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
@@ -67,6 +67,9 @@ if(TARGET katric)
   set(args_ditric-move-out-edges-untrimmed ${args_ditric-move-out-edges} --no-message-trimming)
   set(args_cetric-move-out-edges --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --primary-cost-function IDPD
                                  --rebalance-threshold 0 --move-out-edges)
+  set(args_cetric-move-out-edges-new --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --primary-cost-function IOD
+                                     --rebalance-threshold 0 --move-out-edges --local-flags
+                                     --intersection-method hash-multi)
   # replicated targets: every rank at or above half the average load offers pairs; the hubs of highest in-degree (the last
   # config with a budget that fits every vertex: all remote intersections run at the senders)
   set(args_ditric-hot-targets --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --replicate-hot-targets 0.5

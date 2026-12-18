@@ -319,8 +319,9 @@ struct Config {
   bool local_flags = false;
   /// Primary load balancing: when the vertices move, move only their out-edges,
   /// with the heads' degrees (`--move-out-edges`), so that preprocessing needs
-  /// neither a degree exchange nor an orientation. DiTriC only, and not with
-  /// the options that need the undirected graph afterwards (see
+  /// neither a degree exchange nor an orientation. With CETRIC, the in-neighbors
+  /// move as well (without degrees), for the ghosts' out-edges. Not with the
+  /// options that need the undirected graph afterwards (see
   /// moves_out_edges(), katric/phases/load_balancing.h).
   bool move_out_edges = false;
   /// Global phase: time the intersections, count the elements they touch and

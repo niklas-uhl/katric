@@ -367,13 +367,22 @@ private:
 
 /// The out-edges of a contiguous range of vertices, in global ids, with the
 /// undirected degrees of their endpoints: what the load balancing moves with
-/// `--move-out-edges` (to_out_edges(), Graph::from_out_edges()).
+/// `--move-out-edges` (to_out_edges(), Graph::from_out_edges()). With
+/// `with_in_neighbors` (CETRIC), also each vertex's in-neighbors, without their
+/// degrees: the receiving rank gets its ghosts' out-edges from them.
 struct OutEdges {
   std::pair<VertexId, VertexId> vertex_range;
-  std::vector<std::size_t> xadj;
-  std::vector<VertexId> heads;
-  std::vector<Degree> head_degrees;  // per entry of heads
-  std::vector<Degree> degrees;       // per vertex
+  bool with_in_neighbors = false;
+  std::vector<Degree> degrees;      // per vertex: undirected
+  std::vector<Degree> out_degrees;  // per vertex
+  // per vertex: its out-neighbors, then (with_in_neighbors) its in-neighbors
+  std::vector<VertexId> neighbors;
+  std::vector<Degree> head_degrees;  // per out-neighbor, in the same order
+
+  /// The number of entries of each vertex in `neighbors`.
+  [[nodiscard]] auto num_neighbors() const -> std::vector<Degree> const& {
+    return with_in_neighbors ? degrees : out_degrees;
+  }
 };
 
 /// A rank's graph on handles: the neighbors of the local vertices and the
@@ -414,22 +423,28 @@ public:
                  input.adjncy, comm);
   }
 
-  /// The oriented graph of a rank's out-edges, as after orient() without the
-  /// ghosts' out-edges: the ghosts are only the cut out-edges' heads, and the
-  /// degrees are known (those of the ghosts come with the edges). Otherwise as
-  /// from_kagen(). Collective. Consumes `edges`.
+  /// The oriented graph of a rank's out-edges, as after orient(), with the
+  /// ghosts' out-edges if `edges` has the in-neighbors. The ghosts are the cut
+  /// out-edges' heads, whose degrees come with the edges, and the in-neighbors
+  /// on other ranks, whose degrees stay unknown (0): no step after the
+  /// orientation needs them. Otherwise as from_kagen(). Collective. Consumes
+  /// `edges`.
   static auto from_out_edges(OutEdges&& edges, kamping::v2::comm_view comm)
       -> Graph {
     OutEdges input = std::move(edges);
-    KASSERT(input.head_degrees.size() == input.heads.size());
+    auto const& num_neighbors = input.num_neighbors();
+    std::vector<std::size_t> xadj(num_neighbors.size() + 1, 0);
+    std::inclusive_scan(num_neighbors.begin(), num_neighbors.end(),
+                        xadj.begin() + 1);
+    KASSERT(xadj.back() == input.neighbors.size());
     Graph G =
-        build(input.vertex_range, std::move(input.xadj), input.heads, comm);
+        build(input.vertex_range, std::move(xadj), input.neighbors, comm);
     KASSERT(input.degrees.size() == G.num_local_vertices());
-    G.local_undirected_degrees_ = std::move(input.degrees);
     G.ghost_undirected_degrees_.resize(G.num_ghosts());
     std::size_t edge = 0;
     for (std::size_t index = 0; index < G.local_.num_vertices(); ++index) {
-      for (VertexHandle const u : G.local_.neighbors(index)) {
+      for (VertexHandle const u :
+           G.local_.neighbors(index).first(input.out_degrees[index])) {
         if (G.numbering_.is_ghost(u)) {
           G.ghost_undirected_degrees_[G.numbering_.to_ghost_index(u)] =
               input.head_degrees[edge];
@@ -437,8 +452,14 @@ public:
         ++edge;
       }
     }
+    KASSERT(edge == input.head_degrees.size());
+    G.local_undirected_degrees_ = std::move(input.degrees);
     G.degrees_exchanged_ = true;
-    G.oriented_ = true;
+    if (input.with_in_neighbors) {
+      G.finish_orientation(input.out_degrees, true);
+    } else {
+      G.oriented_ = true;
+    }
     return G;
   }
 
@@ -770,6 +791,11 @@ public:
   [[nodiscard]] auto has_kept_orientation() const -> bool {
     return kept_orientation_.has_value();
   }
+  /// Per edge in adjacency order: whether it is an out-edge.
+  [[nodiscard]] auto kept_orientation() const -> std::vector<bool> const& {
+    KASSERT(has_kept_orientation());
+    return *kept_orientation_;
+  }
   /// orient() with the orientation from keep_orientation() instead of a key:
   /// no key lookups (Lomuto partition, so each flag is read at its edge's
   /// original position).
@@ -990,25 +1016,41 @@ inline auto to_kagen_graph(Graph&& G) -> kagen::Graph {
 }
 
 /// The out-edges of the undirected graph `G`, by its kept orientation
-/// (keep_orientation()), with the degrees, which must be exchanged. Consumes
-/// `G`: its arrays are freed on return.
-inline auto to_out_edges(Graph&& G) -> OutEdges {
-  Graph graph = std::move(G);
-  graph.orient_by_kept(false);
+/// (keep_orientation()), with the degrees, which must be exchanged, and
+/// optionally the in-neighbors. Consumes `G`: its arrays are freed on return.
+inline auto to_out_edges(Graph&& G, bool with_in_neighbors) -> OutEdges {
+  Graph const graph = std::move(G);
+  auto const& is_out_edge = graph.kept_orientation();
+  std::size_t const num_edges = graph.num_local_edges();
+  auto const num_out_edges = static_cast<std::size_t>(
+      std::count(is_out_edge.begin(), is_out_edge.end(), true));
   OutEdges edges;
   edges.vertex_range = graph.numbering().local_range();
-  edges.xadj.reserve(graph.num_local_vertices() + 1);
-  edges.heads.reserve(graph.num_local_edges());
-  edges.head_degrees.reserve(graph.num_local_edges());
+  edges.with_in_neighbors = with_in_neighbors;
   edges.degrees.reserve(graph.num_local_vertices());
-  edges.xadj.push_back(0);
+  edges.out_degrees.reserve(graph.num_local_vertices());
+  edges.neighbors.reserve(with_in_neighbors ? num_edges : num_out_edges);
+  edges.head_degrees.reserve(num_out_edges);
+  std::size_t first_edge = 0;
   for (VertexHandle const v : graph.local_vertices()) {
-    for (VertexHandle const u : graph.local_neighbors(v)) {
-      edges.heads.push_back(graph.global_id(u));
-      edges.head_degrees.push_back(graph.undirected_degree(u));
+    auto const neighbors = graph.local_neighbors(v);
+    std::size_t const first_out = edges.head_degrees.size();
+    for (std::size_t i = 0; i < neighbors.size(); ++i) {
+      if (is_out_edge[first_edge + i]) {
+        edges.neighbors.push_back(graph.global_id(neighbors[i]));
+        edges.head_degrees.push_back(graph.undirected_degree(neighbors[i]));
+      }
     }
-    edges.xadj.push_back(edges.heads.size());
+    if (with_in_neighbors) {
+      for (std::size_t i = 0; i < neighbors.size(); ++i) {
+        if (!is_out_edge[first_edge + i]) {
+          edges.neighbors.push_back(graph.global_id(neighbors[i]));
+        }
+      }
+    }
+    first_edge += neighbors.size();
     edges.degrees.push_back(graph.undirected_degree(v));
+    edges.out_degrees.push_back(edges.head_degrees.size() - first_out);
   }
   return edges;
 }

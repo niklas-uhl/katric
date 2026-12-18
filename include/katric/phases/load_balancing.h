@@ -146,32 +146,29 @@ inline auto redistribute(kagen::Graph&& G, std::span<std::size_t const> cost, ka
 }
 
 /// redistribute() for `--move-out-edges`: each vertex moves with its degree and its out-edges, each out-edge with its
-/// head's degree. Consumes `edges`. Region `redistribution`.
+/// head's degree, and with its in-neighbors if `edges` has them (the message counters then count the degrees of the
+/// in-neighbors, which are not sent, too). Consumes `edges`. Region `redistribution`.
 inline auto redistribute(graph::OutEdges&& edges, std::span<std::size_t const> cost, kamping::v2::comm_view comm)
     -> graph::OutEdges {
     CALI_CXX_MARK_SCOPE("redistribution");
-    graph::OutEdges            G = std::move(edges);
-    std::vector<graph::Degree> out_degrees(G.degrees.size());
-    for (std::size_t i = 0; i < out_degrees.size(); ++i) {
-        out_degrees[i] = G.xadj[i + 1] - G.xadj[i];
-    }
-    auto const        move      = plan_move(out_degrees, cost, 2, comm);
+    graph::OutEdges   G         = std::move(edges);
+    auto const        move      = plan_move(G.num_neighbors(), cost, 2, comm);
     std::size_t const num_nodes = move.vertex_range.second - move.vertex_range.first;
     auto const        tag       = MessageTag::LoadBalancing;
     graph::OutEdges   balanced;
-    balanced.vertex_range = move.vertex_range;
-    std::vector<graph::Degree> balanced_out_degrees(num_nodes);
+    balanced.vertex_range      = move.vertex_range;
+    balanced.with_in_neighbors = G.with_in_neighbors;
     balanced.degrees.resize(num_nodes);
-    dstl::redistribute(out_degrees, balanced_out_degrees, comm, tag);
+    balanced.out_degrees.resize(num_nodes);
     dstl::redistribute(G.degrees, balanced.degrees, comm, tag);
+    dstl::redistribute(G.out_degrees, balanced.out_degrees, comm, tag);
     // one array after the other, each freed once sent: less memory at the peak
-    balanced.heads.resize(move.num_edges);
-    dstl::redistribute(G.heads, balanced.heads, comm, tag);
-    G.heads = {};
-    balanced.head_degrees.resize(move.num_edges);
+    balanced.neighbors.resize(move.num_edges);
+    dstl::redistribute(G.neighbors, balanced.neighbors, comm, tag);
+    G.neighbors = {};
+    balanced.head_degrees.resize(
+        std::reduce(balanced.out_degrees.begin(), balanced.out_degrees.end(), std::size_t{0}));
     dstl::redistribute(G.head_degrees, balanced.head_degrees, comm, tag);
-    balanced.xadj.resize(num_nodes + 1, 0);
-    std::inclusive_scan(balanced_out_degrees.begin(), balanced_out_degrees.end(), balanced.xadj.begin() + 1);
     return balanced;
 }
 
@@ -412,11 +409,11 @@ inline auto exceeds_threshold(std::span<std::size_t const> cost,
 }
 
 /// Whether a redistribution by the primary load balancing moves only the
-/// out-edges (`--move-out-edges`): not if a later step needs the in-edges
-/// (CETRIC's ghosts' out-edges, a second cost function or the selections on the
-/// undirected graph).
+/// out-edges (`--move-out-edges`; with CETRIC also the in-neighbors, for the
+/// ghosts' out-edges): not if a later step needs the undirected graph (a second
+/// cost function, the diagnostics or the selection of hot-target pairs).
 inline auto moves_out_edges(Config const& conf) -> bool {
-  return conf.move_out_edges && !conf.contraction && !conf.model_rebalance &&
+  return conf.move_out_edges && !conf.model_rebalance &&
          !conf.send_diagnostics && !conf.hot_target_diagnostics &&
          (conf.hot_target_selection == HotTargetSelection::hubs ||
           conf.hot_target_factor <= 0.0);
@@ -560,7 +557,7 @@ inline auto primary_load_balancing(graph::Graph&& G, Config const& conf,
     return std::move(G);
   }
   if (moves_out_edges(conf) && G.has_kept_orientation()) {
-    auto edges = graph::to_out_edges(std::move(G));
+    auto edges = graph::to_out_edges(std::move(G), conf.contraction);
     if (conf.primary_edge_weight > 0.0) {
       cost = mix_in_degrees(*cost, edges.degrees, conf.primary_edge_weight,
                             comm);
