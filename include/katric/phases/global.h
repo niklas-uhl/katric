@@ -342,11 +342,10 @@ inline void process_message(graph::Graph const& G,
     // for the edge (v, u) we check the open wedges (v, u, w) for w in N+(u)
     counters.wedge_checks += u_neighbors.size();
     counters.intersection_size_global += entries.size() + u_neighbors.size();
-    auto on_triangle = [&, senders = senders](graph::VertexId w) {
-      counters.triangles += static_cast<std::int64_t>(senders.size());
-      for (graph::VertexId const v : senders) {
-        triangles.record(Triangle{v, u_global, w});
-      }
+    auto on_triangle = [&, senders = senders, num_senders = senders.size()](
+                           graph::VertexId w) {
+      counters.triangles += static_cast<std::int64_t>(num_senders);
+      triangles.record_all(senders, num_senders, u_global, w);
     };
     clock::time_point start;
     if (diagnostics != nullptr) {
