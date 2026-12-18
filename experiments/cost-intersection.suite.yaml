@@ -1,0 +1,81 @@
+# Intersection method (merge, the default, and hash-multi) x primary cost function (IDPD, IOD), with --local-flags and
+# --move-out-edges: which cost fits the work depends on the intersections (merge: d+(v) + d+(u) per edge, as IDPD;
+# hash-multi and the local flags: about d+(u), as IOD). One more arm replicates the hubs (--hot-target-selection hubs).
+# R-MAT, twitter, uk-2007-05.
+# Caliper's recorder also writes per-rank files to cost-intersection-perrank/<arm>/ below the submit directory (create
+# the directories first): are the same ranks slowest in the local phase, at sending and at handling?
+# DiTriC, direct, grid degree exchange, 2 iterations (read the second). Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-hubs just run-i10-experiment cost-intersection --cores 128 --pack-jobs --pack-name cost-intersection
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: cost-intersection
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {time_limit: 3m}
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 15m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: merge
+    primary-cost-function: IDPD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV: &perrank
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_DIRECTORY: cost-intersection-perrank/merge-idpd
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: merge
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: cost-intersection-perrank/merge-iod
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IDPD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: cost-intersection-perrank/hash-idpd
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: cost-intersection-perrank/hash-iod
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IDPD
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: cost-intersection-perrank/hash-idpd-hubs
