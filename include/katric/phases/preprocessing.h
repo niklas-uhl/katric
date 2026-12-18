@@ -40,7 +40,7 @@ inline auto degree_key(graph::Graph const& G) {
 /// vertices. Counters (region `preprocessing`) `local_nodes`, `out_edges`,
 /// `cut_out_edges`, `max_out_degree` of the oriented graph. Returns the hot
 /// targets to replicate (`--replicate-hot-targets`, selected between the degree
-/// exchange and the orientation; empty when off).
+/// exchange and the orientation, hubs after the sorting; empty when off).
 inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
   CALI_CXX_MARK_SCOPE("preprocessing");
   HotTargets hot;
@@ -65,6 +65,9 @@ inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
   {
     CALI_CXX_MARK_SCOPE("sorting");
     G.sort_neighborhoods();
+  }
+  if (conf.hot_target_selection == HotTargetSelection::hubs) {
+    hot = select_hubs(G, conf);
   }
   // the shape of the oriented graph per rank (after any redistribution; the
   // input's is in `ingest`): what the global phase sends

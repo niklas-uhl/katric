@@ -147,7 +147,8 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "Primary load balancing: move only the out-edges, with the "
                "heads' degrees, and skip preprocessing's degree exchange and "
                "orientation. No effect with --contraction, --model-rebalance, "
-               "--send-diagnostics, the hot-target options or cost function N");
+               "--send-diagnostics, --hot-target-diagnostics, "
+               "--replicate-hot-targets (selection load) or cost function N");
   app.add_option("--send-windows", conf.send_windows,
                  "Global phase (with message trimming): send in K rounds, a "
                  "message in round k if its first receiver lies in the k-th "
@@ -171,6 +172,14 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "--replicate-hot-targets: offer a pair only with at least "
                  "this many in-neighbors of the target on the sender rank")
       ->check(CLI::PositiveNumber);
+  add_enum_option(app, "--hot-target-selection", conf.hot_target_selection)
+      ->description("load: the pairs of --replicate-hot-targets. hubs: the "
+                    "vertices of highest in-degree, replicated on every rank "
+                    "(DiTriC only; --replicate-hot-targets has no effect)");
+  app.add_option("--hub-budget", conf.hub_budget,
+                 "--hot-target-selection hubs: replicate out-neighborhoods up "
+                 "to this fraction of the average number of out-edges per rank")
+      ->check(CLI::NonNegativeNumber);
   app.add_flag("--hot-target-diagnostics", conf.hot_target_diagnostics,
                "Preprocessing: per-rank counters of the handling work that "
                "replicating targets could move (DiTriC only)");

@@ -63,6 +63,11 @@ enum class TaskPoolType { std_thread, task_group };
 /// in-degree x out-degree; `none` turns the load balancing off). See
 /// vertex_costs() (katric/phases/load_balancing.h).
 enum class CostFunction { none, N, DPD, IDPD, IOD };
+/// Which targets' out-neighborhoods are replicated, `--hot-target-selection`
+/// (katric/phases/hot_targets.h). load: pairs (target, sender rank) offered by
+/// ranks above `--replicate-hot-targets` x the average load. hubs: the
+/// vertices of highest in-degree, on every rank.
+enum class HotTargetSelection { load, hubs };
 /// What the primary load balancing checks before computing the cost,
 /// `--rebalance-precheck`. See primary_load_balancing().
 enum class RebalancePrecheck {
@@ -334,6 +339,12 @@ struct Config {
   /// and intersects for them with a replica of N+(u).
   double hot_target_factor = 0.0;
   std::size_t hot_target_min_in = 4;
+  /// `--hot-target-selection hubs` (DiTriC without contraction) replicates the
+  /// vertices of highest in-degree on every rank, whatever the factor above is,
+  /// while their out-neighborhoods fit `--hub-budget` x the average number of
+  /// out-edges per rank.
+  HotTargetSelection hot_target_selection = HotTargetSelection::load;
+  double hub_budget = 0.1;
   /// Per-rank counters of the handling work replication could move
   /// (`--hot-target-diagnostics`, see hot_target_diagnostics()).
   bool hot_target_diagnostics = false;

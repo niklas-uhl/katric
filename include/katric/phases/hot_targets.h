@@ -7,6 +7,9 @@
 // send loop and leaves u out of v's messages, and u's rank skips u in messages
 // from A (the owner of v). Each triangle (v, u, w) is still found once: at v's
 // rank if the pair (u, owner(v)) is accepted, at u's rank otherwise.
+// `--hot-target-selection hubs` selects the vertices of highest in-degree
+// instead, for all sender ranks: every rank gets their out-neighborhoods, so no
+// rank needs to know where a hub's in-neighbors are, and none can decline.
 #pragma once
 
 #include <algorithm>
@@ -15,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -34,8 +38,15 @@
 
 namespace katric {
 
+/// Whether targets are replicated, on every rank alike.
+inline auto replicates_hot_targets(Config const& conf) -> bool {
+  return conf.hot_target_selection == HotTargetSelection::hubs ||
+         conf.hot_target_factor > 0.0;
+}
+
 /// The pairs this rank hands off as a target's rank: per replicated local
-/// vertex u the sender ranks that intersect for it (ascending). Empty when off.
+/// vertex u the sender ranks that intersect for it (ascending), or for a hub
+/// all ranks. Empty when off.
 class HotTargets {
 public:
   static constexpr std::uint32_t none =
@@ -47,8 +58,9 @@ public:
     if (destinations_.empty() || slot_[local_index] == none) {
       return false;
     }
-    return std::ranges::binary_search(destinations_[slot_[local_index]].second,
-                                      sender);
+    return all_senders_ ||
+           std::ranges::binary_search(destinations_[slot_[local_index]].second,
+                                         sender);
   }
   [[nodiscard]] auto destinations() const
       -> std::vector<std::pair<std::size_t, std::vector<int>>> const& {
@@ -56,14 +68,14 @@ public:
   }
   /// Adds sender `rank` for local vertex `local_index` (any order).
   void add(std::size_t num_local_vertices, std::size_t local_index, int rank) {
-    if (slot_.empty()) {
-      slot_.assign(num_local_vertices, none);
-    }
-    if (slot_[local_index] == none) {
-      slot_[local_index] = static_cast<std::uint32_t>(destinations_.size());
-      destinations_.emplace_back(local_index, std::vector<int>{});
-    }
+    add_target(num_local_vertices, local_index);
     destinations_[slot_[local_index]].second.push_back(rank);
+  }
+  /// Adds local vertex `local_index` for all senders (its list of ranks stays
+  /// empty); not together with add().
+  void add_hub(std::size_t num_local_vertices, std::size_t local_index) {
+    add_target(num_local_vertices, local_index);
+    all_senders_ = true;
   }
   void finish() {
     for (auto& [index, ranks] : destinations_) {
@@ -72,6 +84,17 @@ public:
   }
 
 private:
+  void add_target(std::size_t num_local_vertices, std::size_t local_index) {
+    if (slot_.empty()) {
+      slot_.assign(num_local_vertices, none);
+    }
+    if (slot_[local_index] == none) {
+      slot_[local_index] = static_cast<std::uint32_t>(destinations_.size());
+      destinations_.emplace_back(local_index, std::vector<int>{});
+    }
+  }
+
+  bool all_senders_ = false;
   std::vector<std::uint32_t> slot_;  // per local index; empty when none
   std::vector<std::pair<std::size_t, std::vector<int>>> destinations_;
 };
@@ -118,7 +141,8 @@ template <typename Key>
 auto select_hot_targets(graph::Graph const& G, Config const& conf,
                         Key const& key) -> HotTargets {
   HotTargets hot;
-  if (conf.hot_target_factor <= 0.0) {
+  if (conf.hot_target_selection != HotTargetSelection::load ||
+      conf.hot_target_factor <= 0.0) {
     return hot;
   }
   if (conf.contraction) {
@@ -271,6 +295,79 @@ auto select_hot_targets(graph::Graph const& G, Config const& conf,
   return hot;
 }
 
+/// `--hot-target-selection hubs` (region `hot_targets`), on the oriented graph
+/// with its degrees (the in-edges are not needed: in-degree = degree - d+).
+/// Collective. The hubs are all vertices of in-degree >= t, for the smallest t
+/// with which the replicated lists (d+(u) entries plus a header of 2 words
+/// each) fit `--hub-budget` x the average number of out-edges per rank; t by
+/// binary search, one allreduce per step. Counters: `hubs`, `hub_entries`
+/// (their d+) and `hub_in_edges` (their in-edges) of this rank.
+inline auto select_hubs(graph::Graph const& G, Config const& conf)
+    -> HotTargets {
+  if (conf.contraction) {
+    throw std::invalid_argument(
+        "--hot-target-selection hubs needs DiTriC (no --contraction)");
+  }
+  CALI_CXX_MARK_SCOPE("hot_targets");
+  KASSERT(G.is_oriented());
+  MPI_Comm const comm = G.comm().mpi_handle();
+  // the local vertices with in-edges, highest in-degree first
+  std::vector<std::pair<std::uint64_t, std::size_t>> candidates;
+  for (graph::VertexHandle const u : G.local_vertices()) {
+    std::uint64_t const in_degree = G.undirected_degree(u) - G.degree(u);
+    if (in_degree > 0) {
+      candidates.emplace_back(in_degree, G.to_local_index(u));
+    }
+  }
+  std::ranges::sort(candidates, std::greater<>{});
+  auto const out_degree = [&](std::size_t index) -> std::uint64_t {
+    return G.degree(G.numbering().local_handle(index));
+  };
+  // volume[i]: words to replicate the first i candidates
+  std::vector<std::uint64_t> volume(candidates.size() + 1, 0);
+  for (std::size_t i = 0; i < candidates.size(); ++i) {
+    volume[i + 1] = volume[i] + out_degree(candidates[i].second) + 2;
+  }
+  auto const num_with = [&](std::uint64_t min_in_degree) -> std::size_t {
+    return static_cast<std::size_t>(
+        std::ranges::partition_point(
+            candidates,
+            [&](auto const& c) { return c.first >= min_in_degree; }) -
+        candidates.begin());
+  };
+  std::uint64_t num_edges = G.num_local_edges();
+  std::uint64_t max_in_degree = candidates.empty() ? 0 : candidates[0].first;
+  MPI_Allreduce(MPI_IN_PLACE, &num_edges, 1, MPI_UINT64_T, MPI_SUM, comm);
+  MPI_Allreduce(MPI_IN_PLACE, &max_in_degree, 1, MPI_UINT64_T, MPI_MAX, comm);
+  double const budget = conf.hub_budget * static_cast<double>(num_edges) /
+                        static_cast<double>(G.comm().size());
+  // the smallest threshold that fits: `high` always does (no vertex)
+  std::uint64_t low = 1;
+  std::uint64_t high = max_in_degree + 1;
+  while (low < high) {
+    std::uint64_t const middle = low + (high - low) / 2;
+    std::uint64_t words = volume[num_with(middle)];
+    MPI_Allreduce(MPI_IN_PLACE, &words, 1, MPI_UINT64_T, MPI_SUM, comm);
+    if (static_cast<double>(words) <= budget) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+  HotTargets hot;
+  std::size_t const num_hubs = num_with(high);
+  std::uint64_t in_edges = 0;
+  for (std::size_t i = 0; i < num_hubs; ++i) {
+    hot.add_hub(G.num_local_vertices(), candidates[i].second);
+    in_edges += candidates[i].first;
+  }
+  profiling::counter_add("hubs", static_cast<std::int64_t>(num_hubs));
+  profiling::counter_add(
+      "hub_entries", static_cast<std::int64_t>(volume[num_hubs] - 2 * num_hubs));
+  profiling::counter_add("hub_in_edges", static_cast<std::int64_t>(in_edges));
+  return hot;
+}
+
 /// `--hot-target-diagnostics` (region `hot_target_diagnostics`, DiTriC): how
 /// much of this rank's handling work replication could move, on the undirected
 /// graph before the orientation by `key`, as in select_hot_targets(). A target
@@ -420,38 +517,93 @@ private:
   std::vector<graph::VertexId> entries_;
 };
 
-/// After global_ids(): sends each hot target's N+(u) to its accepting senders (one
-/// sparse all-to-all; region `replicate_hot_targets`, counters
+/// The records [u, d, N+(u)...] of all ranks' hubs that are ghosts here: one
+/// allgather of the lists (`--hub-budget` bounds their sum), of which each rank
+/// keeps what its vertices may point to. Adds the entries this rank sent.
+inline auto gather_hubs(graph::Graph const& G, HotTargets const& hot,
+                        std::size_t& sent) -> std::vector<graph::VertexId> {
+  std::vector<graph::VertexId> local;
+  for (auto const& [index, ranks] : hot.destinations()) {
+    graph::VertexHandle const u = G.numbering().local_handle(index);
+    auto const neighbors = G.global_neighbors(u);
+    local.push_back(G.global_id(u));
+    local.push_back(neighbors.size());
+    local.insert(local.end(), neighbors.begin(), neighbors.end());
+    sent += neighbors.size();
+  }
+  auto const size = static_cast<std::size_t>(G.comm().size());
+  std::uint64_t total = local.size();
+  MPI_Comm const comm = G.comm().mpi_handle();
+  MPI_Allreduce(MPI_IN_PLACE, &total, 1, MPI_UINT64_T, MPI_SUM, comm);
+  if (total > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+    throw std::overflow_error(
+        "--hub-budget: the hubs' lists exceed the 2^31 - 1 words of one "
+        "allgather");
+  }
+  int const count = static_cast<int>(local.size());
+  std::vector<int> counts(size);
+  MPI_Allgather(&count, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
+  std::vector<int> displs(size);
+  std::exclusive_scan(counts.begin(), counts.end(), displs.begin(), 0);
+  std::vector<graph::VertexId> all(total);
+  MPI_Allgatherv(local.data(), count, MPI_UINT64_T, all.data(), counts.data(),
+                 displs.data(), MPI_UINT64_T, comm);
+  // keep the ghosts' records, in place (the target starts before the source)
+  auto const ghosts = G.ghosts();
+  std::size_t write = 0;
+  for (std::size_t pos = 0; pos < all.size();) {
+    std::size_t const length = 2 + all[pos + 1];
+    graph::VertexId const u = all[pos];
+    auto const ghost = std::ranges::lower_bound(
+        ghosts, u, {}, [&](graph::VertexHandle g) { return G.global_id(g); });
+    if (ghost != ghosts.end() && G.global_id(*ghost) == u) {
+      auto const first = all.begin() + static_cast<std::ptrdiff_t>(pos);
+      std::copy(first, first + static_cast<std::ptrdiff_t>(length),
+                all.begin() + static_cast<std::ptrdiff_t>(write));
+      write += length;
+    }
+    pos += length;
+  }
+  all.resize(write);
+  return all;
+}
+
+/// After global_ids(): sends each hot target's N+(u) to its accepting senders, a
+/// hub's to all ranks (gather_hubs()) (one sparse all-to-all; region `replicate_hot_targets`, counters
 /// `replica_entries_sent`, `replicas_received`, `replica_entries_received`).
-/// Collective when `--replicate-hot-targets` is on.
+/// Collective when targets are replicated (replicates_hot_targets()).
 inline auto replicate_hot_targets(graph::Graph const& G,
                                   Config const& conf,
                                   HotTargets const& hot) -> Replicas {
   Replicas replicas;
-  if (conf.hot_target_factor <= 0.0) {
+  if (!replicates_hot_targets(conf)) {
     return replicas;
   }
   CALI_CXX_MARK_SCOPE("replicate_hot_targets");
-  auto const size = static_cast<std::size_t>(G.comm().size());
-  std::vector<std::vector<graph::VertexId>> buffers(size);
   std::size_t sent = 0;
-  for (auto const& [index, ranks] : hot.destinations()) {
-    graph::VertexHandle const u = G.numbering().local_handle(index);
-    auto const neighbors = G.global_neighbors(u);
-    for (int const rank : ranks) {
-      auto& buffer = buffers[static_cast<std::size_t>(rank)];
-      buffer.push_back(G.global_id(u));
-      buffer.push_back(neighbors.size());
-      buffer.insert(buffer.end(), neighbors.begin(), neighbors.end());
-      sent += neighbors.size();
+  if (conf.hot_target_selection == HotTargetSelection::hubs) {
+    replicas.build(gather_hubs(G, hot, sent));
+  } else {
+    auto const size = static_cast<std::size_t>(G.comm().size());
+    std::vector<std::vector<graph::VertexId>> buffers(size);
+    for (auto const& [index, ranks] : hot.destinations()) {
+      graph::VertexHandle const u = G.numbering().local_handle(index);
+      auto const neighbors = G.global_neighbors(u);
+      for (int const rank : ranks) {
+        auto& buffer = buffers[static_cast<std::size_t>(rank)];
+        buffer.push_back(G.global_id(u));
+        buffer.push_back(neighbors.size());
+        buffer.insert(buffer.end(), neighbors.begin(), neighbors.end());
+        sent += neighbors.size();
+      }
     }
+    std::vector<graph::VertexId> records;
+    exchange_buffers(G, buffers, MessageTag::HotTargetReplicas,
+                     [&](int /*source*/, std::span<std::uint64_t const> part) {
+                       records.insert(records.end(), part.begin(), part.end());
+                     });
+    replicas.build(records);
   }
-  std::vector<graph::VertexId> records;
-  exchange_buffers(G, buffers, MessageTag::HotTargetReplicas,
-                   [&](int /*source*/, std::span<std::uint64_t const> part) {
-                     records.insert(records.end(), part.begin(), part.end());
-                   });
-  replicas.build(records);
   profiling::counter_add("replica_entries_sent", static_cast<std::int64_t>(sent));
   profiling::counter_add("replicas_received",
                          static_cast<std::int64_t>(replicas.size()));

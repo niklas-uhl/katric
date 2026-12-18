@@ -937,7 +937,7 @@ inline void global_phase(graph::Graph const& G,
   auto const ns = [](clock::duration d) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
   };
-  if (conf.hot_target_factor > 0.0) {
+  if (replicates_hot_targets(conf)) {
     send_time -= replica_time;
     profiling::counter_add("replica_ns", ns(replica_time));
     profiling::counter_add("replica_wedge_checks", replica_wedge_checks);

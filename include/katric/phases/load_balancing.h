@@ -383,7 +383,8 @@ inline auto exceeds_threshold(std::span<std::size_t const> cost,
 inline auto moves_out_edges(Config const& conf) -> bool {
   return conf.move_out_edges && !conf.contraction && !conf.model_rebalance &&
          !conf.send_diagnostics && !conf.hot_target_diagnostics &&
-         conf.hot_target_factor <= 0.0;
+         (conf.hot_target_selection == HotTargetSelection::hubs ||
+          conf.hot_target_factor <= 0.0);
 }
 
 /// Whether the primary load balancing should redistribute `G`: the cost's

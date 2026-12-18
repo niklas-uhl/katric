@@ -1,0 +1,42 @@
+# Replicated targets at large scale: without, --hot-target-selection load (ranks above 1.2 x the average load hand off
+# (target, sender rank) pairs) and hubs (the vertices of highest in-degree on every rank, 10 % of a rank's average
+# out-edges). twitter and Graph500 scale 26 and 28: at 1536 cores and more, single targets come close to a rank's average
+# work. Look at handle_ns, send_ns and replica_ns (max and avg) of the global phase, at replicate_hot_targets and at the
+# total. --move-out-edges has no effect with the selection `load` (it needs the in-edges), so compare its phases, not only
+# its total, with the other two.
+# DiTriC, direct and grid, hash-multi, --local-flags, --move-out-edges, 3 iterations.
+#   just run-supermuc-experiment hub-replication --min-cores 1536 --max-cores 6144 --pack-jobs --pack-name hub-replication --max-job-time 2h --copy-binary
+name: hub-replication
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 6m
+graphs:
+  - import: twitter
+  - import: final-graph500
+config:
+  - algorithm: katric
+    communication-policy: [direct, grid]
+    degree-exchange: grid
+    intersection-method: hash-multi
+    local-flags: true
+    move-out-edges: true
+    iterations: 3
+  - algorithm: katric
+    communication-policy: [direct, grid]
+    degree-exchange: grid
+    intersection-method: hash-multi
+    local-flags: true
+    move-out-edges: true
+    replicate-hot-targets: 1.2
+    iterations: 3
+  - algorithm: katric
+    communication-policy: [direct, grid]
+    degree-exchange: grid
+    intersection-method: hash-multi
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    iterations: 3

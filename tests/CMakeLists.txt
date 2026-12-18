@@ -40,7 +40,9 @@ if(TARGET katric)
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
       "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
       "ditric-credit-elements" "ditric-cost-only" "ditric-move-out-edges"
-      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges")
+      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "ditric-hot-targets"
+      "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid" "ditric-hubs-overlap"
+      "ditric-hubs-move-out-edges" "ditric-hubs-all")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -65,6 +67,19 @@ if(TARGET katric)
   set(args_ditric-move-out-edges-untrimmed ${args_ditric-move-out-edges} --no-message-trimming)
   set(args_cetric-move-out-edges --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --primary-cost-function IDPD
                                  --rebalance-threshold 0 --move-out-edges)
+  # replicated targets: every rank at or above half the average load offers pairs; the hubs of highest in-degree (the last
+  # config with a budget that fits every vertex: all remote intersections run at the senders)
+  set(args_ditric-hot-targets --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --replicate-hot-targets 0.5
+                              --hot-target-min-in 1)
+  set(args_ditric-hot-targets-untrimmed-grid ${args_ditric-hot-targets} --no-message-trimming --communication-policy
+                                             grid --intersection-method hash_multi)
+  set(args_ditric-hubs --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --hot-target-selection hubs)
+  set(args_ditric-hubs-untrimmed-grid ${args_ditric-hubs} --no-message-trimming --communication-policy grid
+                                      --intersection-method hash_multi)
+  set(args_ditric-hubs-overlap ${args_ditric-hubs} --overlap-local-phase)
+  set(args_ditric-hubs-move-out-edges ${args_ditric-hubs} --primary-cost-function IDPD --rebalance-threshold 0
+                                      --move-out-edges --local-flags)
+  set(args_ditric-hubs-all ${args_ditric-hubs} --hub-budget 100)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements
                                   --buffer-size 256)
