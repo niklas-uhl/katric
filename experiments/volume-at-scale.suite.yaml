@@ -1,8 +1,9 @@
-# How is the traffic distributed over many ranks? Send volume, messages and wedge checks per rank at 1536 ranks,
-# oversubscribed on one node: the partition and the messages depend only on the graph and the rank count, the times mean
-# nothing. merge + IDPD (defaults), hash-multi + IOD + local flags + moved out-edges, the same with replicated hubs.
+# How is the traffic distributed over many ranks? Send and receive volume and messages per rank at 1536 and 3072 ranks,
+# oversubscribed on one node: the partition and the messages depend only on the graph and the rank count. The messages
+# are counted, not sent (--count-messages-only): with 12 ranks per core, sending uk-2007-05's took more than 15 minutes. The times
+# mean nothing. merge + IDPD (defaults), hash-multi + IOD + local flags + moved out-edges, the same with replicated hubs.
 # DiTriC, direct, 1 iteration. Institute cluster (liskov, 128 cores):
-#   BUILD_DIR=$HOME/katric/build-liskov-saving just run-i10-experiment volume-at-scale --cores 1536 --pack-jobs --pack-name volume-at-scale
+#   BUILD_DIR=$HOME/katric/build-liskov-twice just run-i10-experiment volume-at-scale --cores 1536 3072 --pack-jobs --pack-name volume-at-scale
 #   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
 name: volume-at-scale
 executable: apps/katric
@@ -10,25 +11,26 @@ output_path_option_name: caliper-output
 threads_option_name: num-threads
 ncores: node-size-pow2
 threads_per_rank: [1]
-time_limit: 15m
+time_limit: 5m
 graphs:
   - import: edge-weight-check
 input_settings:
   typerhg: {min_cores: 100000}
   typermat: {min_cores: 100000}
-  twitter: {time_limit: 15m}
-  uk-2007: {time_limit: 15m}
+  twitter: {time_limit: 5m}
+  uk-2007: {time_limit: 5m}
 config:
   - algorithm: katric
     communication-policy: direct
     degree-exchange: grid
     intersection-method: merge
     primary-cost-function: IDPD
+    count-messages-only: true
     iterations: 1
     ENV:
       CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
       CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
-      CALI_RECORDER_DIRECTORY: volume-at-scale-perrank
+      CALI_RECORDER_DIRECTORY: volume-count-perrank
   - algorithm: katric
     communication-policy: direct
     degree-exchange: grid
@@ -36,11 +38,12 @@ config:
     primary-cost-function: IOD
     local-flags: true
     move-out-edges: true
+    count-messages-only: true
     iterations: 1
     ENV:
       CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
       CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
-      CALI_RECORDER_DIRECTORY: volume-at-scale-perrank
+      CALI_RECORDER_DIRECTORY: volume-count-perrank
   - algorithm: katric
     communication-policy: direct
     degree-exchange: grid
@@ -49,8 +52,9 @@ config:
     local-flags: true
     move-out-edges: true
     hot-target-selection: hubs
+    count-messages-only: true
     iterations: 1
     ENV:
       CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
       CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
-      CALI_RECORDER_DIRECTORY: volume-at-scale-perrank
+      CALI_RECORDER_DIRECTORY: volume-count-perrank

@@ -187,6 +187,9 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   app.add_flag("--diagnostics-only", conf.diagnostics_only,
                "Stop after the local phase (counters only; the triangle "
                "count is incomplete)");
+  app.add_flag("--count-messages-only", conf.count_messages_only,
+               "Global phase: build the messages, but count them instead of "
+               "sending them (the triangle count is incomplete)");
   app.add_flag("--handle-twice", conf.handle_twice,
                "Global phase: handle every message a second time, uncounted "
                "(counter handle_again_ns): the cost with cached lists");

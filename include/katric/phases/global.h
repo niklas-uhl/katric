@@ -877,7 +877,38 @@ inline void global_phase(graph::Graph const& G,
     terminate();
     termination_handle_time = handle_time - handle_before;
   };
-  if (conf.message_queue == MessageQueue::legacy) {
+  if (conf.count_messages_only) {
+    // volumes as BriefKAsten counts them when sending directly: with the
+    // envelope's two words
+    std::size_t messages = 0;
+    std::size_t large_messages = 0;
+    std::size_t volume = 0;
+    std::vector<std::uint64_t> volume_to(G.comm().size(), 0);
+    exchange(
+        [&](std::span<graph::VertexId const> message, int destination) {
+          std::size_t const size = message.size() + 2;
+          ++messages;
+          large_messages +=
+              size * sizeof(graph::VertexId) > conf.buffer_size ? 1 : 0;
+          volume += size;
+          volume_to[static_cast<std::size_t>(destination)] += size;
+        },
+        [] {}, [] {});
+    std::uint64_t receive_volume = 0;
+    MPI_Reduce_scatter_block(volume_to.data(), &receive_volume, 1, MPI_UINT64_T,
+                             MPI_SUM, G.comm().mpi_handle());
+    profiling::counter_add("counted_messages",
+                           static_cast<std::int64_t>(messages));
+    profiling::counter_add("counted_large_messages",
+                           static_cast<std::int64_t>(large_messages));
+    profiling::counter_add("counted_peers",
+                           std::ranges::count_if(volume_to, [](auto x) -> bool {
+                             return x > 0;
+                           }));
+    profiling::counter_add("send_volume", static_cast<std::int64_t>(volume));
+    profiling::counter_add("receive_volume",
+                           static_cast<std::int64_t>(receive_volume));
+  } else if (conf.message_queue == MessageQueue::legacy) {
     // the legacy message queue communicates on MPI_COMM_WORLD, whatever the
     // graph's communicator is
     int comparison = MPI_UNEQUAL;
