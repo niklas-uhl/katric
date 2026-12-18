@@ -15,7 +15,6 @@
 #include <ranges>
 #include <span>
 #include <stdexcept>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -245,10 +244,38 @@ private:
   std::size_t num_sets_ = 0;
 };
 
+/// The message of several senders begins with their number, marked by the
+/// highest bit (no vertex id has it), and their ids; that of one sender with
+/// its id.
+constexpr graph::VertexId several_senders = graph::VertexId{1} << 63U;
+
+/// Splits a message into its senders and the rest, the entries.
+inline auto split_message(std::span<graph::VertexId const> message)
+    -> std::pair<std::span<graph::VertexId const>,
+                 std::span<graph::VertexId const>> {
+  if ((message.front() & several_senders) == 0) {
+    return {message.first(1), message.subspan(1)};
+  }
+  std::size_t const senders = message.front() & ~several_senders;
+  return {message.subspan(1, senders), message.subspan(1 + senders)};
+}
+
+/// Replaces `message` by the start of one from `senders`.
+inline void begin_message(std::vector<graph::VertexId>& message,
+                          std::span<graph::VertexId const> senders) {
+  message.clear();
+  if (senders.size() > 1) {
+    message.push_back(several_senders | senders.size());
+  }
+  message.insert(message.end(), senders.begin(), senders.end());
+}
+
 /// Handles a received message [v, N+(v)...] (global ids, ascending; with
 /// contraction only v's cut out-edges): for every local vertex u in it, records
-/// the triangles (v, u, w) for w in N+(v) ∩ N+(u). Targets replicated to v's
-/// rank (`hot`) are left to it.
+/// the triangles (v, u, w) for w in N+(v) ∩ N+(u). With several senders v
+/// (split_message()), each intersection runs once, and its triangles are
+/// recorded for every sender. Targets replicated to v's rank (`hot`) are left
+/// to it.
 inline void process_message(graph::Graph const& G,
                             Config const& conf,
                             HotTargets const& hot,
@@ -258,17 +285,17 @@ inline void process_message(graph::Graph const& G,
                             HandleDiagnostics* diagnostics,
                             KeptNeighborSets* kept_sets) {
   using clock = std::chrono::steady_clock;
-  graph::VertexId const v = message.front();
+  auto const [senders, rest] = split_message(message);
   // `--handle-diagnostics` with trimming: the sender appended the entries'
   // largest key (post_trimmed_messages)
   bool const max_key_appended = diagnostics != nullptr && conf.message_trimming;
-  auto const entries = max_key_appended ? message.subspan(1, message.size() - 3)
-                                        : message.subspan(1);
+  auto const entries =
+      max_key_appended ? rest.first(rest.size() - 2) : rest;
   auto const max_key =
       max_key_appended ? std::pair(message[message.size() - 2], message.back())
                        : std::pair(graph::VertexId{0}, graph::VertexId{0});
-  KASSERT(!G.is_local_id(v));
-  int const sender = hot.empty() ? -1 : G.owner_of_id(v);
+  KASSERT(!G.is_local_id(senders.front()));
+  int const sender = hot.empty() ? -1 : G.owner_of_id(senders.front());
   KASSERT(std::ranges::is_sorted(entries));
   // `--intersection-method hash`: the message is hashed once, at its first
   // target, and every target's N+(u) is probed against it
@@ -315,9 +342,11 @@ inline void process_message(graph::Graph const& G,
     // for the edge (v, u) we check the open wedges (v, u, w) for w in N+(u)
     counters.wedge_checks += u_neighbors.size();
     counters.intersection_size_global += entries.size() + u_neighbors.size();
-    auto on_triangle = [&](graph::VertexId w) {
-      counters.triangles++;
-      triangles.record(Triangle{v, u_global, w});
+    auto on_triangle = [&, senders = senders](graph::VertexId w) {
+      counters.triangles += static_cast<std::int64_t>(senders.size());
+      for (graph::VertexId const v : senders) {
+        triangles.record(Triangle{v, u_global, w});
+      }
     };
     clock::time_point start;
     if (diagnostics != nullptr) {
@@ -372,57 +401,123 @@ inline void process_message(graph::Graph const& G,
   }
 }
 
-/// The message of `v`: [v, N+(v)...] in global ids, ascending (with
-/// contraction only v's cut out-edges).
-inline auto make_message(graph::Graph const& G, graph::VertexHandle v)
+/// The message of `v`: its `senders` (begin_message()), then N+(v) in global
+/// ids, ascending (with contraction only v's cut out-edges).
+inline auto make_message(graph::Graph const& G,
+                         graph::VertexHandle v,
+                         std::span<graph::VertexId const> senders)
     -> std::vector<graph::VertexId> {
   auto const neighbors = G.global_neighbors(v);
   std::vector<graph::VertexId> message;
-  message.reserve(1 + neighbors.size());
-  message.push_back(G.global_id(v));
+  message.reserve(1 + senders.size() + neighbors.size());
+  begin_message(message, senders);
   message.insert(message.end(), neighbors.begin(), neighbors.end());
   return message;
 }
 
-/// For every local vertex v with cut edges (by local index) the first vertex
-/// with exactly the same N+ (v itself if there is none before it), and the size
-/// of that group at its first vertex. Equal neighborhoods give equal (trimmed)
-/// messages up to the sender. Needs the ascending global neighborhoods; one
-/// hash per vertex, and the lists are compared (a hash collision only misses a
-/// duplicate). Region `identical_neighborhoods`.
-struct IdenticalNeighborhoods {
-  std::vector<std::size_t> first;
-  std::vector<std::size_t> group_size;
-};
-inline auto identical_neighborhoods(graph::Graph const& G)
-    -> IdenticalNeighborhoods {
-  CALI_CXX_MARK_SCOPE("identical_neighborhoods");
-  std::size_t const n = G.num_local_vertices();
-  IdenticalNeighborhoods result{std::vector<std::size_t>(n),
-                                std::vector<std::size_t>(n, 1)};
-  std::unordered_map<std::uint64_t, graph::VertexHandle> seen;
-  for (graph::VertexHandle const v : G.local_vertices()) {
-    std::size_t const index = G.to_local_index(v);
-    result.first[index] = index;
-    // a single out-neighbor closes no triangle
-    if (!G.has_cut_edges(v) || G.global_neighbors(v).size() < 2) {
-      continue;
+/// Local vertices with exactly the same N+ (`--share-neighborhoods`), in groups
+/// of at least two. Equal neighborhoods have equal destinations and equal
+/// (trimmed) messages up to the sender.
+class SharedNeighborhoods {
+ public:
+  /// Finds the groups among the vertices that send (cut edges, at least two
+  /// out-neighbors: one closes no triangle). Needs the ascending global
+  /// neighborhoods. Only lists that agree in length, first and last entry are
+  /// hashed, and only lists with equal hashes compared (one that collides with
+  /// a different list is sent alone). Region `share_neighborhoods`.
+  explicit SharedNeighborhoods(graph::Graph const& G)
+      : role_(G.num_local_vertices(), alone) {
+    CALI_CXX_MARK_SCOPE("share_neighborhoods");
+    auto const mix = [](std::uint64_t hash, std::uint64_t value) {
+      return (std::rotl(hash, 5) ^ value) * 0x9E3779B97F4A7C15U;
+    };
+    std::vector<std::pair<std::uint64_t, graph::VertexHandle>> candidates;
+    for (graph::VertexHandle const v : G.local_vertices()) {
+      if (!G.has_cut_edges(v) || G.global_neighbors(v).size() < 2) {
+        continue;
+      }
+      auto const neighbors = G.global_neighbors(v);
+      candidates.emplace_back(
+          mix(mix(neighbors.size(), neighbors.front()), neighbors.back()), v);
     }
-    auto const neighbors = G.global_neighbors(v);
-    std::uint64_t hash = neighbors.size();
-    for (graph::VertexId const u : neighbors) {
-      hash = (std::rotl(hash, 5) ^ u) * 0x9E3779B97F4A7C15U;
-    }
-    auto const [it, inserted] = seen.try_emplace(hash, v);
-    if (!inserted &&
-        std::ranges::equal(neighbors, G.global_neighbors(it->second))) {
-      std::size_t const first = G.to_local_index(it->second);
-      result.first[index] = first;
-      result.group_size[first]++;
-    }
+    // calls f(begin, end) for each run of at least two equal keys; within a
+    // run, the vertices stay ascending
+    auto const for_each_run = [&](auto begin, auto end, auto&& f) {
+      std::sort(begin, end);
+      while (begin != end) {
+        auto const run_end = std::find_if(begin, end, [&](auto const& c) {
+          return c.first != begin->first;
+        });
+        if (run_end - begin >= 2) {
+          f(begin, run_end);
+        }
+        begin = run_end;
+      }
+    };
+    for_each_run(candidates.begin(), candidates.end(), [&](auto begin,
+                                                           auto end) {
+      std::for_each(begin, end, [&](auto& candidate) {
+        candidate.first = 0;
+        for (graph::VertexId const u : G.global_neighbors(candidate.second)) {
+          candidate.first = mix(candidate.first, u);
+        }
+      });
+      for_each_run(begin, end, [&](auto same_begin, auto same_end) {
+        add_group(G, same_begin, same_end);
+      });
+    });
   }
-  return result;
-}
+
+  /// Whether another vertex sends N+(v) for `v`.
+  [[nodiscard]] auto sent_by_other(std::size_t local_index) const -> bool {
+    return role_[local_index] == sent;
+  }
+  /// The global ids of the vertices `v` sends for (itself and the others of its
+  /// group); empty if it has no group.
+  [[nodiscard]] auto senders(std::size_t local_index) const
+      -> std::span<graph::VertexId const> {
+    if (role_[local_index] < first_group) {
+      return {};
+    }
+    std::size_t const group = role_[local_index] - first_group;
+    return std::span(members_).subspan(
+        offsets_[group], offsets_[group + 1] - offsets_[group]);
+  }
+  [[nodiscard]] auto num_groups() const -> std::size_t {
+    return offsets_.size() - 1;
+  }
+  [[nodiscard]] auto num_members() const -> std::size_t {
+    return members_.size();
+  }
+
+ private:
+  static constexpr std::size_t alone = 0;
+  static constexpr std::size_t sent = 1;
+  static constexpr std::size_t first_group = 2;
+
+  template <typename Iterator>
+  void add_group(graph::Graph const& G, Iterator begin, Iterator end) {
+    auto const neighbors = G.global_neighbors(begin->second);
+    for (auto it = begin; it != end; ++it) {
+      if (std::ranges::equal(neighbors, G.global_neighbors(it->second))) {
+        members_.push_back(G.global_id(it->second));
+        role_[G.to_local_index(it->second)] = sent;
+      }
+    }
+    std::size_t const first = G.to_local_index(begin->second);
+    if (members_.size() - offsets_.back() < 2) {
+      members_.pop_back();
+      role_[first] = alone;
+      return;
+    }
+    role_[first] = first_group + num_groups();
+    offsets_.push_back(members_.size());
+  }
+
+  std::vector<std::size_t> role_;  // per local vertex
+  std::vector<std::size_t> offsets_{0};
+  std::vector<graph::VertexId> members_;  // global ids, group by group
+};
 
 /// The run of `v`'s heads on the destination owning `neighbors[run_begin]` (a
 /// remote head): its end and the index of its first receiver in orientation
@@ -456,6 +551,7 @@ auto trimmed_run(graph::Graph const& G,
 template <typename Post>
 void post_trimmed_message(graph::Graph const& G,
                           graph::VertexHandle v,
+                          std::span<graph::VertexId const> senders,
                           std::size_t receiver,
                           Post&& post,
                           std::vector<graph::VertexId>& message,
@@ -471,8 +567,8 @@ void post_trimmed_message(graph::Graph const& G,
   int const destination = G.owner_of_id(neighbors[receiver]);
   {
     auto const first = key(receiver);
-    message.clear();
-    message.push_back(G.global_id(v));
+    begin_message(message, senders);
+    std::size_t const header = message.size();
     scanned_entries += neighbors.size();
     for (std::size_t i = 0; i < neighbors.size(); ++i) {
       if (key(i) >= first) {
@@ -480,8 +576,8 @@ void post_trimmed_message(graph::Graph const& G,
       }
     }
     // u_r itself is in the message; anything more comes after it
-    if (message.size() > 2) {
-      trimmed_entries += neighbors.size() + 1 - message.size();
+    if (message.size() > header + 1) {
+      trimmed_entries += neighbors.size() + header - message.size();
       if (append_max_key) {
         // `--handle-diagnostics`: the largest key of the entries, (degree,
         // id), for the receiver's filter count (see process_message)
@@ -494,7 +590,7 @@ void post_trimmed_message(graph::Graph const& G,
       }
       post(std::span<graph::VertexId const>(message), destination);
     } else {
-      trimmed_entries += neighbors.size() + 1;
+      trimmed_entries += neighbors.size() + header;
       dropped_messages++;
     }
   }
@@ -506,7 +602,7 @@ void post_trimmed_message(graph::Graph const& G,
 /// key (undirected degree, global id)) on; with no entry after u_r, it needs no
 /// message. Posts the message for each destination of `v` (built in `message`,
 /// reused) with `post(message, destination)` and counts the entries (incl. the
-/// sender id) not sent against sending N+(v) whole, and the messages not sent
+/// senders) not sent against sending N+(v) whole, and the messages not sent
 /// at all. `scanned_entries` counts the entries of N+(v) scanned to build the
 /// messages (all of N+(v) once per destination). Targets for which
 /// `skip_target(u)` holds (replicated hot targets, intersected here) do not
@@ -514,6 +610,7 @@ void post_trimmed_message(graph::Graph const& G,
 template <typename Post, typename SkipTarget>
 void post_trimmed_messages(graph::Graph const& G,
                            graph::VertexHandle v,
+                           std::span<graph::VertexId const> senders,
                            Post&& post,
                            SkipTarget const& skip_target,
                            std::vector<graph::VertexId>& message,
@@ -530,7 +627,8 @@ void post_trimmed_messages(graph::Graph const& G,
     }
     auto const [run_end, receiver] = trimmed_run(G, v, run_begin, skip_target);
     if (receiver) {
-      post_trimmed_message(G, v, *receiver, post, message, trimmed_entries,
+      post_trimmed_message(G, v, senders, *receiver, post, message,
+                           trimmed_entries,
                            dropped_messages, scanned_entries, append_max_key);
     }
     run_begin = run_end;
@@ -750,6 +848,15 @@ inline void global_phase(graph::Graph const& G,
     }
     handle_time += clock::now() - start;
   };
+  // `--share-neighborhoods`
+  std::optional<SharedNeighborhoods> shared;
+  if (conf.share_neighborhoods) {
+    if (conf.send_windows > 1) {
+      throw std::invalid_argument(
+          "--share-neighborhoods does not work with --send-windows");
+    }
+    shared.emplace(G);
+  }
   // message trimming: the message being built, and what was not sent
   std::vector<graph::VertexId> trimmed_message;
   std::size_t trimmed_entries = 0;
@@ -862,6 +969,30 @@ inline void global_phase(graph::Graph const& G,
         run_begin = run_end;
       }
     };
+    // N+(v) to each rank owning a head, for `senders`
+    auto const post_messages = [&](graph::VertexHandle v,
+                                   std::span<graph::VertexId const> senders) {
+      if (conf.message_trimming) {
+        post_trimmed_messages(G, v, senders, post, is_replica, trimmed_message,
+                              trimmed_entries, dropped_messages,
+                              scanned_entries, conf.handle_diagnostics);
+        return;
+      }
+      auto const message = make_message(G, v, senders);
+      // Once to each rank owning a head. The heads are ascending and the
+      // ranks' ranges contiguous, so the heads of one rank are consecutive:
+      // a head before the end of the last destination's range belongs to it
+      // (legacy's last_proc, without looking up every head's owner).
+      graph::VertexId destination_end = 0;
+      for (graph::VertexId const w : G.global_neighbors(v)) {
+        if (G.is_local_id(w) || w < destination_end || is_replica(w)) {
+          continue;
+        }
+        int const destination = G.owner_of_id(w);
+        destination_end = G.range_of(destination).second;
+        post(std::span<graph::VertexId const>(message), destination);
+      }
+    };
     for (graph::VertexHandle const v : G.local_vertices()) {
       if (!G.has_cut_edges(v)) {
         continue;
@@ -872,25 +1003,21 @@ inline void global_phase(graph::Graph const& G,
         counters.skipped_nodes++;
       } else if (windows > 1) {
         collect_windowed(v);
-      } else if (conf.message_trimming) {
-        post_trimmed_messages(G, v, post, is_replica, trimmed_message,
-                              trimmed_entries,
-                              dropped_messages, scanned_entries,
-                              conf.handle_diagnostics);
-      } else {
-        auto const message = make_message(G, v);
-        // Once to each rank owning a head. The heads are ascending and the
-        // ranks' ranges contiguous, so the heads of one rank are consecutive:
-        // a head before the end of the last destination's range belongs to it
-        // (legacy's last_proc, without looking up every head's owner).
-        graph::VertexId destination_end = 0;
-        for (graph::VertexId const w : neighbors) {
-          if (G.is_local_id(w) || w < destination_end || is_replica(w)) {
-            continue;
-          }
-          int const destination = G.owner_of_id(w);
-          destination_end = G.range_of(destination).second;
-          post(std::span<graph::VertexId const>(message), destination);
+      } else if (!shared || !shared->sent_by_other(G.to_local_index(v))) {
+        graph::VertexId const v_global = G.global_id(v);
+        std::span<graph::VertexId const> senders =
+            shared ? shared->senders(G.to_local_index(v))
+                   : std::span<graph::VertexId const>{};
+        if (senders.empty()) {
+          senders = std::span(&v_global, 1);
+        }
+        // at most as many senders as entries or fit a buffer per message, so
+        // that sharing does not make messages longer than twice that
+        std::size_t const max_senders = std::max(
+            neighbors.size(), conf.buffer_size / sizeof(graph::VertexId));
+        while (!senders.empty()) {
+          post_messages(v, senders.first(std::min(max_senders, senders.size())));
+          senders = senders.subspan(std::min(max_senders, senders.size()));
         }
       }
       if (!replicas.empty()) {
@@ -900,7 +1027,9 @@ inline void global_phase(graph::Graph const& G,
     }
     for (auto const& window : windowed) {
       for (auto const& [v, receiver] : window) {
-        post_trimmed_message(G, v, receiver, post, trimmed_message,
+        graph::VertexId const v_global = G.global_id(v);
+        post_trimmed_message(G, v, std::span(&v_global, 1), receiver, post,
+                             trimmed_message,
                              trimmed_entries, dropped_messages,
                              scanned_entries, conf.handle_diagnostics);
         poll_between();
@@ -925,12 +1054,6 @@ inline void global_phase(graph::Graph const& G,
     std::size_t large_messages = 0;
     std::size_t volume = 0;
     std::vector<std::uint64_t> volume_to(G.comm().size(), 0);
-    // what-if: each distinct message once per destination, with the ids of
-    // all its senders (and their number, if several)
-    auto const identical = identical_neighborhoods(G);
-    std::size_t grouped_messages = 0;
-    std::size_t grouped_volume = 0;
-    std::vector<std::uint64_t> grouped_volume_to(G.comm().size(), 0);
     exchange(
         [&](std::span<graph::VertexId const> message, int destination) {
           std::size_t const size = message.size() + 2;
@@ -939,28 +1062,11 @@ inline void global_phase(graph::Graph const& G,
               size * sizeof(graph::VertexId) > conf.buffer_size ? 1 : 0;
           volume += size;
           volume_to[static_cast<std::size_t>(destination)] += size;
-          std::size_t const v =
-              message.front() - G.range_of(G.comm().rank()).first;
-          bool const first = identical.first[v] == v;
-          std::size_t const grouped =
-              first ? size + (identical.group_size[v] > 1 ? 1 : 0) : 1;
-          grouped_messages += first ? 1 : 0;
-          grouped_volume += grouped;
-          grouped_volume_to[static_cast<std::size_t>(destination)] += grouped;
         },
         [] {}, [] {});
     std::uint64_t receive_volume = 0;
     MPI_Reduce_scatter_block(volume_to.data(), &receive_volume, 1, MPI_UINT64_T,
                              MPI_SUM, G.comm().mpi_handle());
-    std::uint64_t grouped_receive_volume = 0;
-    MPI_Reduce_scatter_block(grouped_volume_to.data(), &grouped_receive_volume,
-                             1, MPI_UINT64_T, MPI_SUM, G.comm().mpi_handle());
-    profiling::counter_add("grouped_messages",
-                           static_cast<std::int64_t>(grouped_messages));
-    profiling::counter_add("grouped_send_volume",
-                           static_cast<std::int64_t>(grouped_volume));
-    profiling::counter_add("grouped_receive_volume",
-                           static_cast<std::int64_t>(grouped_receive_volume));
     profiling::counter_add("counted_messages",
                            static_cast<std::int64_t>(messages));
     profiling::counter_add("counted_large_messages",
@@ -1033,6 +1139,12 @@ inline void global_phase(graph::Graph const& G,
     });
   }
   counters.report();
+  if (shared) {
+    profiling::counter_add("shared_neighborhoods",
+                           static_cast<std::int64_t>(shared->num_groups()));
+    profiling::counter_add("sharing_vertices",
+                           static_cast<std::int64_t>(shared->num_members()));
+  }
   if (conf.message_trimming) {
     profiling::counter_add("trimmed_entries",
                            static_cast<std::int64_t>(trimmed_entries));

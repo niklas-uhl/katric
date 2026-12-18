@@ -10,6 +10,10 @@ add_executable(load_balancing_test load_balancing_test.cpp)
 target_link_libraries(load_balancing_test PRIVATE KaTestrophe::main katric-lib katric_cxx_flags)
 katestrophe_add_mpi_test(load_balancing_test CORES 2 4 8 16)
 
+add_executable(global_phase_test global_phase_test.cpp)
+target_link_libraries(global_phase_test PRIVATE KaTestrophe::main katric-lib katric_cxx_flags)
+katestrophe_add_mpi_test(global_phase_test CORES 2 4 8)
+
 add_executable(orientation_test orientation_test.cpp)
 target_link_libraries(orientation_test PRIVATE KaTestrophe::main katric-lib katric_cxx_flags)
 katestrophe_add_mpi_test(orientation_test CORES 4)
@@ -21,7 +25,7 @@ target_link_libraries(intersection_test PRIVATE GTest::gmock GTest::gtest_main k
 gtest_discover_tests(intersection_test DISCOVERY_TIMEOUT 60)
 
 set_target_properties(
-  graph_datastructure_test load_balancing_test orientation_test intersection_test PROPERTIES CXX_CLANG_TIDY "${KATRIC_CLANG_TIDY_COMMAND}")
+  graph_datastructure_test load_balancing_test global_phase_test orientation_test intersection_test PROPERTIES CXX_CLANG_TIDY "${KATRIC_CLANG_TIDY_COMMAND}")
 
 # End-to-end tests: run katric on the example graphs with each algorithm configuration and check the triangle count
 # (against the expected value here and, via --verify, against the sequential reference count).
@@ -29,8 +33,9 @@ if(TARGET katric)
   # Inputs as KaGen option strings ($<SEMICOLON>: a plain ; would split the CMake list). Files are read edge-balanced
   # (formerly read-edge-partitioned in the configs). rgg2d gives the same graph for 2 and 4 ranks; KaGen's GNM and RHG
   # graphs depend on the number of PEs.
-  set(example_graphs "triangle=1" "hiv=45" "com-amazon=667129" "rgg2d=413610")
-  foreach(graph triangle hiv com-amazon)
+  # link-farm: 240 vertices with one of two out-neighborhoods into a clique of 12
+  set(example_graphs "triangle=1" "hiv=45" "com-amazon=667129" "link-farm=14540" "rgg2d=413610")
+  foreach(graph triangle hiv com-amazon link-farm)
     set(kagen_${graph} "file$<SEMICOLON>filename=${PROJECT_SOURCE_DIR}/examples/${graph}.metis$<SEMICOLON>input_format=metis$<SEMICOLON>distribution=balance-edges")
   endforeach()
   set(kagen_rgg2d "rgg2d$<SEMICOLON>n=16384$<SEMICOLON>m=131072$<SEMICOLON>seed=7")
@@ -43,7 +48,9 @@ if(TARGET katric)
       "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "cetric-move-out-edges-new" "cetric-hubs"
       "cetric-hubs-all" "cetric-hubs-all-untrimmed-grid" "ditric-hot-targets"
       "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid" "ditric-hubs-overlap"
-      "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all")
+      "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all"
+      "ditric-share" "ditric-share-untrimmed-grid" "ditric-share-legacy" "ditric-share-new" "ditric-share-hubs"
+      "cetric-share")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -92,6 +99,16 @@ if(TARGET katric)
                            --local-flags --intersection-method hash-multi)
   set(args_ditric-hubs-no-cost ${args_ditric-hubs} --primary-cost-function none)
   set(args_ditric-hubs-all ${args_ditric-hubs} --hub-budget 100)
+  # equal neighborhoods sent once (small buffers: groups split over several messages)
+  set(args_ditric-share --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods --buffer-size 256)
+  set(args_ditric-share-untrimmed-grid ${args_ditric-share} --no-message-trimming --communication-policy grid)
+  set(args_ditric-share-legacy --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods --message-queue
+                               legacy)
+  set(args_ditric-share-new --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods
+                            --primary-cost-function IOD --rebalance-threshold 0 --move-out-edges --local-flags
+                            --intersection-method hash-multi)
+  set(args_ditric-share-hubs ${args_ditric-share-new} --hot-target-selection hubs)
+  set(args_cetric-share ${args_cetric-move-out-edges-new} --share-neighborhoods)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements
                                   --buffer-size 256)

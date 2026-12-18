@@ -75,6 +75,11 @@ public:
   /// The triangles found on this rank.
   [[nodiscard]] auto count() const -> std::size_t { return count_; }
 
+  /// The triangles found on this rank (empty without assertions).
+  [[nodiscard]] auto triangles() const -> std::vector<Triangle> const& {
+    return triangles_;
+  }
+
   /// Checks, with assertions enabled, that no triangle was found twice on this
   /// rank. A triangle found on two ranks goes unnoticed here; `--verify`
   /// compares the total with a sequential count.

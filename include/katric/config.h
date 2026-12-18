@@ -312,6 +312,11 @@ struct Config {
   /// one slice's N+(u) at a time (`--send-windows`; 1 = in vertex order).
   /// The rounds are not synchronized across ranks.
   std::size_t send_windows = 1;
+  /// Global phase: local vertices with the same N+ send it once to each rank,
+  /// with the ids of all of them (`--share-neighborhoods`); the receiver
+  /// intersects it once and records the triangles of every sender. Web crawls
+  /// have thousands of such vertices next to each other.
+  bool share_neighborhoods = false;
   /// Local phase: per tail v with at least two heads, mark N+(v) once in a
   /// flag array over the local vertices and ghosts and probe each head's
   /// N+(u) (`--local-flags`; work d+(v) + Σ d+(u) instead of the merges'
@@ -360,8 +365,7 @@ struct Config {
   bool diagnostics_only = false;
   /// Global phase: build every message, but count it instead of sending it
   /// (`--count-messages-only`): the traffic per rank at many (oversubscribed)
-  /// ranks, also with each distinct neighborhood sent once per destination
-  /// (counters `grouped_*`); the triangle count is incomplete.
+  /// ranks; the triangle count is incomplete.
   bool count_messages_only = false;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see

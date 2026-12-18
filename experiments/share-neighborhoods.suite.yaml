@@ -1,0 +1,32 @@
+# Vertices of a rank with the same out-neighbors send them once (--share-neighborhoods): without and with it on web crawls,
+# which have many such vertices, and on twitter and scrambled R-MAT, which have none (the cost of looking for them: region
+# share_neighborhoods in global_phase). DiTriC, direct, hash-multi, IOD, 3 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment share-neighborhoods --cores 128 --pack-jobs --pack-name share-neighborhoods
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: share-neighborhoods
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: identical-neighborhoods
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 3
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    iterations: 3
