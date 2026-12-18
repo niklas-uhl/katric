@@ -100,7 +100,8 @@ if(TARGET katric)
   set(args_ditric-hubs-no-cost ${args_ditric-hubs} --primary-cost-function none)
   set(args_ditric-hubs-all ${args_ditric-hubs} --hub-budget 100)
   # equal neighborhoods sent once (small buffers: groups split over several messages)
-  set(args_ditric-share --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods --buffer-size 256)
+  set(args_ditric-share --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods --buffer-size 256
+                        --share-min-neighbors 10)
   set(args_ditric-share-untrimmed-grid ${args_ditric-share} --no-message-trimming --communication-policy grid)
   set(args_ditric-share-legacy --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods --message-queue
                                legacy)

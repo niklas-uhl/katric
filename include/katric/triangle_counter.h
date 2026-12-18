@@ -73,17 +73,16 @@ public:
     }
   }
 
-  /// record() of the triangles (v, u, w) for every v in `vs` (`num_vs`, read by
-  /// the caller before its loop over the w). Without assertions a single
-  /// addition: this runs for every triangle of the global phase.
-  void record_all(std::span<graph::VertexId const> vs, std::size_t num_vs,
-                  graph::VertexId u, graph::VertexId w) {
+  /// record() of the triangles (v, u, w) for every v in `vs`; without
+  /// assertions a single addition.
+  void record_all(std::span<graph::VertexId const> vs, graph::VertexId u,
+                  graph::VertexId w) {
     if constexpr (KASSERT_ENABLED(kassert::assert::normal)) {
       for (graph::VertexId const v : vs) {
         record(Triangle{v, u, w});
       }
     } else {
-      count_ += num_vs;
+      count_ += vs.size();
     }
   }
 

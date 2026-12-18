@@ -317,6 +317,10 @@ struct Config {
   /// intersects it once and records the triangles of every sender. Web crawls
   /// have thousands of such vertices next to each other.
   bool share_neighborhoods = false;
+  /// `--share-neighborhoods`: only those with at least this many out-neighbors
+  /// (`--share-min-neighbors`; one closes no triangle). Short lists save little
+  /// and are most of the search.
+  std::size_t share_min_neighbors = 2;
   /// Local phase: per tail v with at least two heads, mark N+(v) once in a
   /// flag array over the local vertices and ghosts and probe each head's
   /// N+(u) (`--local-flags`; work d+(v) + Σ d+(u) instead of the merges'

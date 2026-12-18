@@ -285,7 +285,9 @@ inline void process_message(graph::Graph const& G,
                             HandleDiagnostics* diagnostics,
                             KeptNeighborSets* kept_sets) {
   using clock = std::chrono::steady_clock;
-  auto const [senders, rest] = split_message(message);
+  auto const split = split_message(message);
+  std::span<graph::VertexId const> const senders = split.first;
+  std::span<graph::VertexId const> const rest = split.second;
   // `--handle-diagnostics` with trimming: the sender appended the entries'
   // largest key (post_trimmed_messages)
   bool const max_key_appended = diagnostics != nullptr && conf.message_trimming;
@@ -342,37 +344,50 @@ inline void process_message(graph::Graph const& G,
     // for the edge (v, u) we check the open wedges (v, u, w) for w in N+(u)
     counters.wedge_checks += u_neighbors.size();
     counters.intersection_size_global += entries.size() + u_neighbors.size();
-    auto on_triangle = [&, senders = senders, num_senders = senders.size()](
-                           graph::VertexId w) {
-      counters.triangles += static_cast<std::int64_t>(num_senders);
-      triangles.record_all(senders, num_senders, u_global, w);
-    };
     clock::time_point start;
     if (diagnostics != nullptr) {
       start = clock::now();
     }
     IntersectionSteps steps;
-    if (message_side(u_neighbors.size()) &&
-        kept_sets->use(G.to_local_index(u), u_neighbors)) {
-      kept_sets->probe(G.to_local_index(u), entries, on_triangle);
-      steps.right = entries.size();
-    } else if (message_side(u_neighbors.size())) {
-      // first use of u's set: merge
-      steps = merge_intersection(u_neighbors, entries, on_triangle);
-    } else if (hash) {
-      if (!hashed) {
-        set.fill(entries);
-        hashed = true;
+    auto const intersect = [&](auto const& on_triangle) {
+      if (message_side(u_neighbors.size()) &&
+          kept_sets->use(G.to_local_index(u), u_neighbors)) {
+        kept_sets->probe(G.to_local_index(u), entries, on_triangle);
         steps.right = entries.size();
+      } else if (message_side(u_neighbors.size())) {
+        // first use of u's set: merge
+        steps = merge_intersection(u_neighbors, entries, on_triangle);
+      } else if (hash) {
+        if (!hashed) {
+          set.fill(entries);
+          hashed = true;
+          steps.right = entries.size();
+        }
+        set.probe(u_neighbors, on_triangle);
+        steps.left = u_neighbors.size();
+      } else {
+        // hash-multi / min-side with a single target: merge
+        steps =
+            conf.intersection_method == IntersectionMethod::hash_multi || min_side
+                ? merge_intersection(u_neighbors, entries, on_triangle)
+                : intersection(u_neighbors, entries, on_triangle, conf);
       }
-      set.probe(u_neighbors, on_triangle);
-      steps.left = u_neighbors.size();
+    };
+    // one sender, the usual case, on its own: the loop runs per triangle
+    if (senders.size() == 1) {
+      graph::VertexId const v = senders.front();
+      intersect([&](graph::VertexId w) {
+        counters.triangles++;
+        triangles.record(Triangle{v, u_global, w});
+      });
     } else {
-      // hash-multi / min-side with a single target: merge
-      steps =
-          conf.intersection_method == IntersectionMethod::hash_multi || min_side
-              ? merge_intersection(u_neighbors, entries, on_triangle)
-              : intersection(u_neighbors, entries, on_triangle, conf);
+      std::int64_t matches = 0;
+      intersect([&](graph::VertexId w) {
+        ++matches;
+        triangles.record_all(senders, u_global, w);
+      });
+      counters.triangles +=
+          matches * static_cast<std::int64_t>(senders.size());
     }
     if (diagnostics != nullptr) {
       diagnostics->intersect_time += clock::now() - start;
@@ -419,12 +434,12 @@ inline auto make_message(graph::Graph const& G,
 /// (trimmed) messages up to the sender.
 class SharedNeighborhoods {
  public:
-  /// Finds the groups among the vertices that send (cut edges, at least two
-  /// out-neighbors: one closes no triangle). Needs the ascending global
+  /// Finds the groups among the vertices that send (with cut edges) and have
+  /// at least `min_neighbors` out-neighbors. Needs the ascending global
   /// neighborhoods. Only lists that agree in length, first and last entry are
   /// hashed, and only lists with equal hashes compared (one that collides with
   /// a different list is sent alone). Region `share_neighborhoods`.
-  explicit SharedNeighborhoods(graph::Graph const& G)
+  SharedNeighborhoods(graph::Graph const& G, std::size_t min_neighbors)
       : role_(G.num_local_vertices(), alone) {
     CALI_CXX_MARK_SCOPE("share_neighborhoods");
     auto const mix = [](std::uint64_t hash, std::uint64_t value) {
@@ -432,10 +447,10 @@ class SharedNeighborhoods {
     };
     std::vector<std::pair<std::uint64_t, graph::VertexHandle>> candidates;
     for (graph::VertexHandle const v : G.local_vertices()) {
-      if (!G.has_cut_edges(v) || G.global_neighbors(v).size() < 2) {
+      auto const neighbors = G.global_neighbors(v);
+      if (neighbors.size() < min_neighbors || !G.has_cut_edges(v)) {
         continue;
       }
-      auto const neighbors = G.global_neighbors(v);
       candidates.emplace_back(
           mix(mix(neighbors.size(), neighbors.front()), neighbors.back()), v);
     }
@@ -854,7 +869,7 @@ inline void global_phase(graph::Graph const& G,
       throw std::invalid_argument(
           "--share-neighborhoods does not work with --send-windows");
     }
-    shared.emplace(G);
+    shared.emplace(G, conf.share_min_neighbors);
   }
   // message trimming: the message being built, and what was not sent
   std::vector<graph::VertexId> trimmed_message;

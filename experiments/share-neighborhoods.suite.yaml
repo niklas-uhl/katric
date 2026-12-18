@@ -1,6 +1,6 @@
 # Vertices of a rank with the same out-neighbors send them once (--share-neighborhoods): without and with it on web crawls,
 # which have many such vertices, and on twitter and scrambled R-MAT, which have none (the cost of looking for them: region
-# share_neighborhoods in global_phase). DiTriC, direct, hash-multi, IOD, 3 iterations. Institute cluster (liskov, 128 cores):
+# share_neighborhoods in global_phase; less if short lists are left out). DiTriC, direct, hash-multi, IOD, 3 iterations. Institute cluster (liskov, 128 cores):
 #   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment share-neighborhoods --cores 128 --pack-jobs --pack-name share-neighborhoods
 #   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
 name: share-neighborhoods
@@ -29,4 +29,5 @@ config:
     local-flags: true
     move-out-edges: true
     share-neighborhoods: true
+    share-min-neighbors: [2, 8, 32]
     iterations: 3

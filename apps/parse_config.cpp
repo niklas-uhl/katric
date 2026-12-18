@@ -143,6 +143,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "Global phase: vertices of a rank with the same out-neighbors "
                "send them once to each rank, with the ids of all of them (not "
                "with --send-windows)");
+  app.add_option("--share-min-neighbors", conf.share_min_neighbors,
+                 "--share-neighborhoods: only vertices with at least this many "
+                 "out-neighbors")
+      ->check(CLI::Range(std::size_t{2},
+                         std::numeric_limits<std::size_t>::max()));
   app.add_flag("--local-flags", conf.local_flags,
                "Local phase: mark N+(v) once per tail (with >= 2 heads) in a "
                "flag array and probe each head's N+(u), instead of merging "
