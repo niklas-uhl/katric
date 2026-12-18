@@ -360,7 +360,8 @@ struct Config {
   bool diagnostics_only = false;
   /// Global phase: build every message, but count it instead of sending it
   /// (`--count-messages-only`): the traffic per rank at many (oversubscribed)
-  /// ranks; the triangle count is incomplete.
+  /// ranks, also with each distinct neighborhood sent once per destination
+  /// (counters `grouped_*`); the triangle count is incomplete.
   bool count_messages_only = false;
   /// What-if counters for the global phase's send imbalance on the final graph
   /// (`--send-diagnostics`, region `send_diagnostics`, DiTriC only; see

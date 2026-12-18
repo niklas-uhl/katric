@@ -1,0 +1,30 @@
+# Inputs of identical-neighborhoods: the web crawls and twitter, and scrambled R-MAT.
+name: identical-neighborhoods
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: rmat
+    N: 16
+    M: 20
+    scramble_ids: 1
+    redistribution: balance-edges
+    seed: 28475421
+    scale_weak: true
+  - generator: kagen
+    type: file
+    graph_name: webbase-2001
+    filename: misc/webbase-2001.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: twitter
+    filename: misc/twitter-2010.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: uk-2007-05
+    filename: clustering_dimacs10/uk-2007-05.parhip
+    input_format: parhip
+    distribution: balance-edges

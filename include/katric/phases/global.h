@@ -15,6 +15,7 @@
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -381,6 +382,46 @@ inline auto make_message(graph::Graph const& G, graph::VertexHandle v)
   message.push_back(G.global_id(v));
   message.insert(message.end(), neighbors.begin(), neighbors.end());
   return message;
+}
+
+/// For every local vertex v with cut edges (by local index) the first vertex
+/// with exactly the same N+ (v itself if there is none before it), and the size
+/// of that group at its first vertex. Equal neighborhoods give equal (trimmed)
+/// messages up to the sender. Needs the ascending global neighborhoods; one
+/// hash per vertex, and the lists are compared (a hash collision only misses a
+/// duplicate). Region `identical_neighborhoods`.
+struct IdenticalNeighborhoods {
+  std::vector<std::size_t> first;
+  std::vector<std::size_t> group_size;
+};
+inline auto identical_neighborhoods(graph::Graph const& G)
+    -> IdenticalNeighborhoods {
+  CALI_CXX_MARK_SCOPE("identical_neighborhoods");
+  std::size_t const n = G.num_local_vertices();
+  IdenticalNeighborhoods result{std::vector<std::size_t>(n),
+                                std::vector<std::size_t>(n, 1)};
+  std::unordered_map<std::uint64_t, graph::VertexHandle> seen;
+  for (graph::VertexHandle const v : G.local_vertices()) {
+    std::size_t const index = G.to_local_index(v);
+    result.first[index] = index;
+    // a single out-neighbor closes no triangle
+    if (!G.has_cut_edges(v) || G.global_neighbors(v).size() < 2) {
+      continue;
+    }
+    auto const neighbors = G.global_neighbors(v);
+    std::uint64_t hash = neighbors.size();
+    for (graph::VertexId const u : neighbors) {
+      hash = (std::rotl(hash, 5) ^ u) * 0x9E3779B97F4A7C15U;
+    }
+    auto const [it, inserted] = seen.try_emplace(hash, v);
+    if (!inserted &&
+        std::ranges::equal(neighbors, G.global_neighbors(it->second))) {
+      std::size_t const first = G.to_local_index(it->second);
+      result.first[index] = first;
+      result.group_size[first]++;
+    }
+  }
+  return result;
 }
 
 /// The run of `v`'s heads on the destination owning `neighbors[run_begin]` (a
@@ -884,6 +925,12 @@ inline void global_phase(graph::Graph const& G,
     std::size_t large_messages = 0;
     std::size_t volume = 0;
     std::vector<std::uint64_t> volume_to(G.comm().size(), 0);
+    // what-if: each distinct message once per destination, with the ids of
+    // all its senders (and their number, if several)
+    auto const identical = identical_neighborhoods(G);
+    std::size_t grouped_messages = 0;
+    std::size_t grouped_volume = 0;
+    std::vector<std::uint64_t> grouped_volume_to(G.comm().size(), 0);
     exchange(
         [&](std::span<graph::VertexId const> message, int destination) {
           std::size_t const size = message.size() + 2;
@@ -892,11 +939,28 @@ inline void global_phase(graph::Graph const& G,
               size * sizeof(graph::VertexId) > conf.buffer_size ? 1 : 0;
           volume += size;
           volume_to[static_cast<std::size_t>(destination)] += size;
+          std::size_t const v =
+              message.front() - G.range_of(G.comm().rank()).first;
+          bool const first = identical.first[v] == v;
+          std::size_t const grouped =
+              first ? size + (identical.group_size[v] > 1 ? 1 : 0) : 1;
+          grouped_messages += first ? 1 : 0;
+          grouped_volume += grouped;
+          grouped_volume_to[static_cast<std::size_t>(destination)] += grouped;
         },
         [] {}, [] {});
     std::uint64_t receive_volume = 0;
     MPI_Reduce_scatter_block(volume_to.data(), &receive_volume, 1, MPI_UINT64_T,
                              MPI_SUM, G.comm().mpi_handle());
+    std::uint64_t grouped_receive_volume = 0;
+    MPI_Reduce_scatter_block(grouped_volume_to.data(), &grouped_receive_volume,
+                             1, MPI_UINT64_T, MPI_SUM, G.comm().mpi_handle());
+    profiling::counter_add("grouped_messages",
+                           static_cast<std::int64_t>(grouped_messages));
+    profiling::counter_add("grouped_send_volume",
+                           static_cast<std::int64_t>(grouped_volume));
+    profiling::counter_add("grouped_receive_volume",
+                           static_cast<std::int64_t>(grouped_receive_volume));
     profiling::counter_add("counted_messages",
                            static_cast<std::int64_t>(messages));
     profiling::counter_add("counted_large_messages",
