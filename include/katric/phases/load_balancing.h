@@ -436,7 +436,7 @@ inline auto moves_out_edges(Config const& conf) -> bool {
 /// of the send term, included in the costs) and `rebalanced` (1 on every rank
 /// if so). With `--hot-target-selection hubs`, also gathers the hubs into
 /// `hubs` (gather_hubs(); not with cost function N), and IOD charges their work
-/// to their in-neighbors (charge_hubs_to_senders()). Regions
+/// to their in-neighbors (charge_hubs_to_senders(); DiTriC only). Regions
 /// `cost_function_communication` (the exchanges of the ghosts' degrees and
 /// out-degrees) and `cost_function_evaluation` (the orientation and the costs,
 /// entered several times).
@@ -496,7 +496,9 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf,
     // exact without the ghosts' out-degrees: no precheck, no out-degree exchange
     auto cost = vertex_costs(G, conf, orientation,
                              [](VertexHandle) -> std::uint64_t { return 0; });
-    if (hubs.gathered) {
+    // not with CETRIC: the local phase at the hub's rank still intersects the
+    // ghosts' edges to it
+    if (hubs.gathered && !conf.contraction) {
       charge_hubs_to_senders(G, orientation, hubs, cost);
     }
     cost = with_send(std::move(cost));
