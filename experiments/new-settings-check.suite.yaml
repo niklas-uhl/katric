@@ -1,0 +1,35 @@
+# Are the candidate settings (hash-multi, primary cost IOD, --local-flags, --move-out-edges) slower than the current
+# defaults anywhere? DiTriC and CETRIC (where --move-out-edges has no effect) on the generated graphs of the final batch
+# (with and without locality), R-MAT, twitter and uk-2007-05. Compare `total` per input: first the defaults, then the
+# candidates. Direct, grid degree exchange, 3 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-hubs just run-i10-experiment new-settings-check --cores 128 --pack-jobs --pack-name new-settings-check
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: new-settings-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 6m
+graphs:
+  - import: final-weak
+  - import: edge-weight-check
+input_settings:
+  typermat: {time_limit: 3m}
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 15m}
+config:
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 3
