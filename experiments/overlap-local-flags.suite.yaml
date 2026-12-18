@@ -1,0 +1,26 @@
+# --overlap-local-phase on top of --local-flags, with the primary costs IDPD and IOD, --rebalance-threshold 1. The arms
+# without the overlap are in iod-local-flags (same binary, same node; iterations differ by < 1 % on these inputs), so
+# one iteration with the overlap suffices. DiTriC, current defaults otherwise. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-lf just run-i10-experiment overlap-local-flags --cores 128 --pack-jobs --pack-name overlap-local-flags
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: overlap-local-flags
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typermat: {min_cores: 100000}
+  typerhg: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    primary-cost-function: [IDPD, IOD]
+    rebalance-threshold: 1
+    local-flags: true
+    overlap-local-phase: true
+    iterations: 1

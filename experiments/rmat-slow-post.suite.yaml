@@ -1,0 +1,33 @@
+# R-MAT on one 128-core node: some iterations spend 17-32 s per rank posting messages instead of 1-2 s, with the same
+# messages and handling time. Is it MPI's shared-memory transport? Intel MPI's default fabrics against shm only and ofi
+# only. DiTriC, current defaults otherwise, 4 iterations (the slow ones come and go).
+# Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-lf just run-i10-experiment rmat-slow-post --cores 128 --pack-jobs --pack-name rmat-slow-post
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: rmat-slow-post
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 4m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typermat: {time_limit: 4m}
+  typerhg: {min_cores: 100000}
+  twitter: {min_cores: 100000}
+  uk-2007: {min_cores: 100000}
+config:
+  - &base
+    algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    rebalance-threshold: 1
+    iterations: 4
+  - <<: *base
+    ENV:
+      I_MPI_FABRICS: shm
+  - <<: *base
+    ENV:
+      I_MPI_FABRICS: ofi
