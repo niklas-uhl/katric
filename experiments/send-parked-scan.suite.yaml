@@ -1,0 +1,20 @@
+# BriefKAsten fix/send-parked-scan (send_parked() returns once no send slot is free, instead of going through all peers
+# with parked buffers on every poll) on twitter, direct, where one sender sets the global phase. Configuration as
+# final-new's DiTriC with the direct policy, so final-new's runs are the baseline. Use a build directory of its own:
+#   BUILD_DIR=<that dir> just run-supermuc-experiment send-parked-scan --cores 3072 --input-filter twitter
+name: send-parked-scan
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: final-real-world
+config:
+  - algorithm: katric
+    contraction: false
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 5
+    max-iteration-time: 600

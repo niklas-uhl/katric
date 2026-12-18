@@ -174,7 +174,7 @@ set(BRIEFKASTEN_USE_CXX23 ON)
 FetchContent_Declare(
   BriefKAsten
   GIT_REPOSITORY https://github.com/niklas-uhl/BriefKAsten
-  GIT_TAG fcf884069aeaf88f61f5480b5c270025f584c41a # v0.6.0
+  GIT_TAG 3f8a2bc8e4c463dedaf8d9d19b586b3ad65c04ee # v0.6.0 + fix/send-parked-scan
   SYSTEM)
 
 # katric's own kassert instance (kassert::kassert, used by no other dependency). Its default level applies to every target
