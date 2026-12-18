@@ -1,0 +1,39 @@
+# When do replicated hubs (--hot-target-selection hubs) pay off? With and without them on web crawls, social networks, R-MAT, twitter
+# and uk-2007-05: does the volume they save, predicted before the vertices move (counters hub_saved_volume / hub_send_volume), tell
+# where the total time improves? DiTriC, direct, grid degree exchange, hash-multi, IOD, 2 iterations.
+# Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-saving just run-i10-experiment hub-heuristic --cores 128 --pack-jobs --pack-name hub-heuristic
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: hub-heuristic
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: hub-heuristic
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {time_limit: 3m}
+  twitter: {time_limit: 8m}
+  uk-2007: {time_limit: 8m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    iterations: 2

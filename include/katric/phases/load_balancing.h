@@ -292,6 +292,24 @@ auto vertex_costs(graph::Graph const& G,
   return cost;
 }
 
+/// d+(u) of every hub u among this rank's vertices, else 0; by local index,
+/// the ghosts after the local vertices.
+inline auto hub_out_degrees(graph::Graph const& G, HubLists const& hubs)
+    -> std::vector<std::uint64_t> {
+  auto const& numbering = G.numbering();
+  std::size_t const n = G.num_local_vertices();
+  std::vector<std::uint64_t> out_degrees(n + G.num_ghosts(), 0);
+  hubs.for_each([&](graph::VertexId u, auto neighbors) {
+    if (auto const vertex = find_handle(G, u)) {
+      std::size_t const index = numbering.is_local(*vertex)
+                                    ? numbering.to_local_index(*vertex)
+                                    : n + numbering.to_ghost_index(*vertex);
+      out_degrees[index] = neighbors.size();
+    }
+  });
+  return out_degrees;
+}
+
 /// Moves the hubs' handling work in the IOD costs `cost` to where it is done
 /// with replicated hubs: a hub u costs nothing, each in-neighbor v of u costs
 /// d+(u) more. The total stays the same. Region `cost_function_evaluation`.
@@ -303,28 +321,69 @@ inline void charge_hubs_to_senders(graph::Graph const& G,
   CALI_CXX_MARK_SCOPE("cost_function_evaluation");
   auto const& numbering = G.numbering();
   std::size_t const n = G.num_local_vertices();
-  // d+(u) of the hubs among this rank's local vertices, then ghosts; else 0
-  std::vector<std::uint64_t> hub_out_degree(n + G.num_ghosts(), 0);
-  auto const index = [&](VertexHandle vertex) {
-    return numbering.is_local(vertex) ? numbering.to_local_index(vertex)
-                                      : n + numbering.to_ghost_index(vertex);
-  };
-  hubs.for_each([&](graph::VertexId u, auto neighbors) {
-    if (auto const vertex = find_handle(G, u)) {
-      hub_out_degree[index(*vertex)] = neighbors.size();
-      if (numbering.is_local(*vertex)) {
-        cost[index(*vertex)] = 0;
-      }
+  auto const hub_out_degree = hub_out_degrees(G, hubs);
+  hubs.for_each([&](graph::VertexId u, auto) {
+    if (G.is_local_id(u)) {
+      cost[G.to_local_index(G.handle(u))] = 0;
     }
   });
   std::size_t edge = 0;
   for (VertexHandle const v : G.local_vertices()) {
     for (VertexHandle const u : G.local_neighbors(v)) {
       if (o.is_out_edge[edge++]) {
-        cost[index(v)] += hub_out_degree[index(u)];
+        cost[numbering.to_local_index(v)] +=
+            hub_out_degree[numbering.is_local(u)
+                               ? numbering.to_local_index(u)
+                               : n + numbering.to_ghost_index(u)];
       }
     }
   }
+}
+
+/// What the replicated hubs save of the global phase's volume, on the current
+/// distribution (region `hub_saving`): v sends d+(v) entries to each rank with
+/// a target of v (untrimmed), except, with the hubs replicated, to ranks whose
+/// targets of v are all hubs. Counters `hub_send_volume` (without hubs) and
+/// `hub_saved_volume`.
+inline void count_hub_saving(graph::Graph const& G,
+                             CostOrientation const& o,
+                             HubLists const& hubs) {
+  using graph::VertexHandle;
+  CALI_CXX_MARK_SCOPE("hub_saving");
+  auto const& numbering = G.numbering();
+  std::size_t const n = G.num_local_vertices();
+  auto const hub_out_degree = hub_out_degrees(G, hubs);
+  auto const size = static_cast<std::size_t>(G.comm().size());
+  constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+  std::vector<std::size_t> seen(size, none);       // last v with a target there
+  std::vector<std::size_t> seen_other(size, none);  // ... that is no hub
+  std::uint64_t volume = 0;
+  std::uint64_t saved = 0;
+  std::size_t edge = 0;
+  for (VertexHandle const v : G.local_vertices()) {
+    std::size_t const index = numbering.to_local_index(v);
+    std::uint64_t ranks = 0;
+    std::uint64_t ranks_other = 0;
+    for (VertexHandle const u : G.local_neighbors(v)) {
+      if (!o.is_out_edge[edge++] || numbering.is_local(u)) {
+        continue;
+      }
+      auto const owner = static_cast<std::size_t>(G.owner(u));
+      if (seen[owner] != index) {
+        seen[owner] = index;
+        ++ranks;
+      }
+      if (hub_out_degree[n + numbering.to_ghost_index(u)] == 0 &&
+          seen_other[owner] != index) {
+        seen_other[owner] = index;
+        ++ranks_other;
+      }
+    }
+    volume += ranks * o.local_out_degree[index];
+    saved += (ranks - ranks_other) * o.local_out_degree[index];
+  }
+  profiling::counter_add("hub_send_volume", static_cast<std::int64_t>(volume));
+  profiling::counter_add("hub_saved_volume", static_cast<std::int64_t>(saved));
 }
 
 /// `--primary-send-weight` w: w d+(v) dest(v) for every local vertex v, the
@@ -465,6 +524,7 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf,
     hubs = gather_hubs(G, conf, [&](std::size_t edge) -> bool {
       return orientation.is_out_edge[edge];
     });
+    count_hub_saving(G, orientation, hubs);
   }
   // --primary-send-weight: the send term, added to both costs below
   auto const send = send_costs(G, conf, orientation);

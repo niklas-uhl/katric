@@ -1,0 +1,77 @@
+# Real-world graphs beyond the final batch's, to learn when replicated hubs pay off (suite hub-heuristic): web crawls (the first seven) and
+# social / collaboration / link networks. All as parhip files in misc/.
+name: hub-heuristic
+root: ${WORK_pn72pu}/graphs
+graphs:
+  - generator: kagen
+    type: file
+    graph_name: indochina-2004
+    filename: misc/indochina-2004.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: uk-2002
+    filename: misc/uk-2002.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: arabic-2005
+    filename: misc/arabic-2005.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: uk-2005
+    filename: misc/uk-2005.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: it-2004
+    filename: misc/it-2004.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: webbase-2001
+    filename: misc/webbase-2001.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: sk-2005
+    filename: misc/sk-2005.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: orkut
+    filename: misc/com-orkut.ungraph.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: hollywood-2011
+    filename: misc/hollywood-2011.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: soc-sinaweibo
+    filename: misc/soc-sinaweibo.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: enwiki-2022
+    filename: misc/enwiki-2022.parhip
+    input_format: parhip
+    distribution: balance-edges
+  - generator: kagen
+    type: file
+    graph_name: friendster
+    filename: misc/com-Friendster.parhip
+    input_format: parhip
+    distribution: balance-edges
