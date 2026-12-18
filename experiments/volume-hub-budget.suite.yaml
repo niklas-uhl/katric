@@ -1,0 +1,31 @@
+# How many hubs does it take to relieve the busiest sender at 3072 ranks? volume-at-scale: at --hub-budget 0.1 (of a rank's
+# average out-edges, so half the hubs at twice the ranks) hubs cut uk-2007-05's largest send volume by 75 % at 1536 ranks, but not at
+# 3072. Messages counted, not sent; the times mean nothing. DiTriC, direct, 1 iteration. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-twice just run-i10-experiment volume-hub-budget --cores 3072 --pack-jobs --pack-name volume-hub-budget
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: volume-hub-budget
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {min_cores: 100000}
+  twitter: {time_limit: 5m}
+  uk-2007: {time_limit: 5m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    hub-budget: [0.2, 0.4, 0.8]
+    count-messages-only: true
+    iterations: 1
