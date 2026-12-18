@@ -1,0 +1,72 @@
+# How much work imbalance does --primary-edge-weight b cost? The split cost (1 - b) cost/C + b degree/M allows a rank up to
+# avg/(1 - b) of the work (b = 0.25, the default: 1.33 x) and avg/b of the edges. With the cost function IOD, which is the
+# work of hash-multi and the local flags, the measured work max/avg is at that limit on twitter and uk-2007-05. Smaller b:
+# better balanced work, more edges on one rank (counter peak_rss_kib, build_graph). Baseline b = 0.25: cost-intersection,
+# arm hash-iod. Per-rank files as there, in edge-weight-iod-perrank/<b>/ (create the directories first).
+# DiTriC, direct, grid degree exchange, 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-hubs just run-i10-experiment edge-weight-iod --cores 128 --pack-jobs --pack-name edge-weight-iod
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: edge-weight-iod
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {min_cores: 100000}
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 15m}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    primary-edge-weight: 0
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV: &perrank
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_DIRECTORY: edge-weight-iod-perrank/b0
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    primary-edge-weight: 0.02
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: edge-weight-iod-perrank/b0.02
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    primary-edge-weight: 0.05
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: edge-weight-iod-perrank/b0.05
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    primary-edge-weight: 0.1
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+    ENV:
+      <<: *perrank
+      CALI_RECORDER_DIRECTORY: edge-weight-iod-perrank/b0.1
