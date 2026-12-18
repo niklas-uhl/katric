@@ -38,7 +38,7 @@ config:
     local-flags: true
     move-out-edges: true
     request-slots: 1024
-    flow-control: false
+    no-flow-control: true
     iterations: 2
   - algorithm: katric
     communication-policy: direct
