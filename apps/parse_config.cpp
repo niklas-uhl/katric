@@ -176,7 +176,7 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
   add_enum_option(app, "--hot-target-selection", conf.hot_target_selection)
       ->description("load: the pairs of --replicate-hot-targets. hubs: the "
                     "vertices of highest in-degree, replicated on every rank "
-                    "(DiTriC only; --replicate-hot-targets has no effect)");
+                    "(--replicate-hot-targets has no effect)");
   app.add_option("--hub-budget", conf.hub_budget,
                  "--hot-target-selection hubs: replicate out-neighborhoods up "
                  "to this fraction of the average number of out-edges per rank")

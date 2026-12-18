@@ -1,0 +1,49 @@
+# CETRIC with --move-out-edges (the in-neighbors move with each vertex: no second degree exchange or orientation), with and
+# without replicated hubs, against DiTriC. Before: CETRIC 44.6 s on twitter, 19.4 s on uk-2007-05 (new-settings-check);
+# DiTriC with hubs: hubs-in-split.
+# Direct, grid degree exchange, hash-multi, IOD, 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-cetric just run-i10-experiment cetric-hubs --cores 128 --pack-jobs --pack-name cetric-hubs
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: cetric-hubs
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: edge-weight-check
+input_settings:
+  typerhg: {min_cores: 100000}
+  typermat: {time_limit: 3m}
+  twitter: {time_limit: 10m}
+  uk-2007: {time_limit: 15m}
+config:
+  - algorithm: katric
+    contraction: false
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+  - algorithm: katric
+    contraction: true
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    iterations: 2
+  - algorithm: katric
+    contraction: true
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    hot-target-selection: hubs
+    iterations: 2

@@ -9,7 +9,10 @@
 // rank if the pair (u, owner(v)) is accepted, at u's rank otherwise.
 // `--hot-target-selection hubs` selects the vertices of highest in-degree
 // instead, for all sender ranks: every rank gets their out-neighborhoods, so no
-// rank needs to know where a hub's in-neighbors are, and none can decline.
+// rank needs to know where a hub's in-neighbors are, and none can decline. Also
+// with contraction (CETRIC): the local phases find every triangle with two
+// vertices on one rank, so a hub's replica then leaves out the heads on the
+// hub's own rank.
 #pragma once
 
 #include <algorithm>
@@ -326,10 +329,6 @@ struct HubLists {
 template <typename IsOutEdge>
 auto gather_hubs(graph::Graph const& G, Config const& conf,
                  IsOutEdge const& is_out_edge) -> HubLists {
-  if (conf.contraction) {
-    throw std::invalid_argument(
-        "--hot-target-selection hubs needs DiTriC (no --contraction)");
-  }
   CALI_CXX_MARK_SCOPE("hot_targets");
   MPI_Comm const comm = G.comm().mpi_handle();
   // the local vertices with in-edges, highest in-degree first
@@ -621,11 +620,23 @@ inline auto replicate_hot_targets(graph::Graph const& G,
   if (conf.hot_target_selection == HotTargetSelection::hubs) {
     std::vector<graph::VertexId> records;
     hubs.for_each([&](graph::VertexId u, auto neighbors) {
-      if (!G.is_local_id(u) && find_handle(G, u)) {
-        records.push_back(u);
-        records.push_back(neighbors.size());
-        records.insert(records.end(), neighbors.begin(), neighbors.end());
+      if (G.is_local_id(u) || !find_handle(G, u)) {
+        return;
       }
+      // with contraction, N+(u) without the heads on u's rank (a contiguous
+      // part of the ascending list)
+      auto skip_first = neighbors.end();
+      auto skip_last = neighbors.end();
+      if (conf.contraction) {
+        auto const [first, last] = G.range_of(G.owner_of_id(u));
+        skip_first = std::ranges::lower_bound(neighbors, first);
+        skip_last = std::ranges::lower_bound(neighbors, last);
+      }
+      records.push_back(u);
+      records.push_back(neighbors.size() -
+                        static_cast<std::size_t>(skip_last - skip_first));
+      records.insert(records.end(), neighbors.begin(), skip_first);
+      records.insert(records.end(), skip_last, neighbors.end());
     });
     replicas.build(records);
   } else {

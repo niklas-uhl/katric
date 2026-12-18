@@ -340,7 +340,7 @@ struct Config {
   /// and intersects for them with a replica of N+(u).
   double hot_target_factor = 0.0;
   std::size_t hot_target_min_in = 4;
-  /// `--hot-target-selection hubs` (DiTriC without contraction) replicates the
+  /// `--hot-target-selection hubs` (DiTriC and CETRIC) replicates the
   /// vertices of highest in-degree on every rank, whatever the factor above is,
   /// while their out-neighborhoods fit `--hub-budget` x the average number of
   /// out-edges per rank.

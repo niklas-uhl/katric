@@ -40,7 +40,8 @@ if(TARGET katric)
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
       "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
       "ditric-credit-elements" "ditric-cost-only" "ditric-move-out-edges"
-      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "cetric-move-out-edges-new" "ditric-hot-targets"
+      "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "cetric-move-out-edges-new" "cetric-hubs"
+      "cetric-hubs-all" "cetric-hubs-all-untrimmed-grid" "ditric-hot-targets"
       "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid" "ditric-hubs-overlap"
       "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
@@ -82,6 +83,10 @@ if(TARGET katric)
   set(args_ditric-hubs-overlap ${args_ditric-hubs} --overlap-local-phase)
   set(args_ditric-hubs-move-out-edges ${args_ditric-hubs} --primary-cost-function IDPD --rebalance-threshold 0
                                       --move-out-edges --local-flags)
+  set(args_cetric-hubs ${args_cetric-move-out-edges-new} --hot-target-selection hubs)
+  set(args_cetric-hubs-all ${args_cetric-hubs} --hub-budget 100)
+  set(args_cetric-hubs-all-untrimmed-grid --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --hot-target-selection hubs
+                                          --hub-budget 100 --no-message-trimming --communication-policy grid)
   # IOD charges the hubs' work to their in-neighbors; without a cost function, preprocessing gathers the hubs
   set(args_ditric-hubs-iod ${args_ditric-hubs} --primary-cost-function IOD --rebalance-threshold 0 --move-out-edges
                            --local-flags --intersection-method hash-multi)
