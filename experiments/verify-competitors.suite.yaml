@@ -4,8 +4,7 @@
 # the permuted inputs at 144 cores (2026-12-04). Two iterations, so that reset() between iterations is checked too
 # (the log has every iteration's count; Adiak only the last). HavoqGT at 48 ranks per node like everything else
 # (IPDPS'23 used 32); RMAT puts its largest hub at vertex 0, which the fork's delegate fix (niklas-uhl/havoqgt
-# 3e8fefd) allows. 144 = 12^2 cores (3 nodes), so that Tom2D (square p) runs too. GRAPE (1 rank per node + threads) is
-# in verify-competitors-grape. xxtric also with its buffer capped at 8000 (TriC's default for the same code): its
+# 3e8fefd) allows. 144 = 12^2 cores (3 nodes), so that Tom2D (square p) runs too. xxtric also with its buffer capped at 8000 (TriC's default for the same code): its
 # published default (-1, no cap) ran out of memory on permuted RHG and live-journal (2026-12-04).
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
 # Both verify suites in one packed call, micro partition (2 jobs, 60 + 40 min; the test partition would need 4 jobs,

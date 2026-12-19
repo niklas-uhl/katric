@@ -1,11 +1,10 @@
 # First look at the competitors (notes/competitors.md) next to KaTric: which order, and who fails (out of memory,
 # timeout), at two scales. One iteration, published defaults of every competitor (no katric fork switches); KaTric
 # with its current defaults. 144 = 12^2 and 576 = 24^2 cores are full nodes and square, so Tom2D runs in the same
-# suite. GRAPE (1 rank per node + threads) is in competitors-first-look-grape. Counts: against KaTric's in the same
-# suite (`uv run --group eval eval/katric_eval.py --counts <dir>`).
+# suite. Counts: against KaTric's in the same suite (`uv run --group eval eval/katric_eval.py --counts <dir>`).
 # Build: cmake --preset experiments-competitors && cmake --build --preset experiments-competitors
-# Micro partition, one job per input and core count (12 jobs of 4 to 50 min, + 12 GRAPE jobs):
-#   just run-supermuc-experiment competitors-first-look competitors-first-look-grape --cores 144 576
+# Micro partition, one job per input and core count (12 jobs of 4 to 50 min):
+#   just run-supermuc-experiment competitors-first-look --cores 144 576
 name: competitors-first-look
 executable: apps/katric
 output_path_option_name: caliper-output
