@@ -38,7 +38,18 @@ namespace katric {
 // Enum values are named after their command line spelling: `_` is written as
 // `-` (both are accepted).
 enum class Threshold { local_nodes, local_edges, none };
-enum class IntersectionMethod { merge, binary_search, binary, hybrid };
+/// How two sorted neighborhoods are intersected, `--intersection-method`.
+/// hash-multi: the global phase hashes a received message once and probes every
+/// target's N+(u) against it, if the message has at least two local targets
+/// with out-neighbors (this amortizes filling and clearing the table); it
+/// merges otherwise, and so does the local phase.
+enum class IntersectionMethod {
+  merge,
+  binary_search,
+  binary,
+  hybrid,
+  hash_multi
+};
 enum class TaskPoolType { std_thread, task_group };
 /// The cost of a vertex for the primary load balancing,
 /// `--primary-cost-function` (PATRIC's cost functions N, DPD and IDPD; `none`

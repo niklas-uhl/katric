@@ -27,9 +27,12 @@
 #include <bit>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <ranges>
 #include <utility>
+#include <vector>
 
 #include <fmt/ranges.h>
 #include <kassert/kassert.hpp>
@@ -77,6 +80,74 @@ void merge_intersection(R1 const& left, R2 const& right, F on_intersection) {
       ++first2;
     }
   }
+}
+
+/// An open-addressing set of 64-bit ids (linear probing, load <= 1/4,
+/// Fibonacci hashing), filled with one list and probed with others, then
+/// cleared by its inserted keys (as Tom2D's hmap). The table grows, never
+/// shrinks; one per thread.
+class IdHashSet {
+public:
+  static constexpr std::uint64_t empty =
+      std::numeric_limits<std::uint64_t>::max();
+
+  template <typename R>
+  void fill(R const& keys) {
+    std::size_t const needed = std::max<std::size_t>(
+        16, std::bit_ceil(4 * std::ranges::size(keys) + 1));
+    if (table_.size() < needed) {
+      table_.assign(needed, empty);
+      shift_ = 64 - std::countr_zero(needed);
+    }
+    mask_ = table_.size() - 1;
+    for (auto const key : keys) {
+      std::size_t slot = hash(key);
+      while (table_[slot] != empty && table_[slot] != key) {
+        slot = (slot + 1) & mask_;
+      }
+      table_[slot] = key;
+    }
+  }
+  /// Calls `on_hit` for each element of `probes` in the set.
+  template <typename R, typename F>
+  void probe(R const& probes, F const& on_hit) const {
+    for (auto const key : probes) {
+      std::size_t slot = hash(key);
+      while (table_[slot] != key && table_[slot] != empty) {
+        slot = (slot + 1) & mask_;
+      }
+      if (table_[slot] == key) {
+        on_hit(key);
+      }
+    }
+  }
+  template <typename R>
+  void clear(R const& keys) {
+    for (auto const key : keys) {
+      std::size_t slot = hash(key);
+      while (table_[slot] != key) {
+        slot = (slot + 1) & mask_;
+      }
+      table_[slot] = empty;
+    }
+    // linear probing: a later key of a cluster may now sit behind a hole; the
+    // search above does not stop at holes, and every key was inserted
+  }
+
+private:
+  [[nodiscard]] auto hash(std::uint64_t key) const -> std::size_t {
+    return static_cast<std::size_t>((key * 0x9E3779B97F4A7C15ULL) >> shift_) &
+           mask_;
+  }
+  std::vector<std::uint64_t> table_;
+  std::size_t mask_ = 0;
+  int shift_ = 64;
+};
+
+/// One hash set per thread for the received messages (process_message()).
+inline auto thread_hash_set() -> IdHashSet& {
+  thread_local IdHashSet set;
+  return set;
 }
 
 /// Looks up each element of the smaller range in the larger one:
@@ -177,6 +248,8 @@ void intersection(R1 const& left,
 
   switch (conf.intersection_method) {
     case IntersectionMethod::merge:
+    // a single pair: the global phase hashes only messages with several targets
+    case IntersectionMethod::hash_multi:
       merge_intersection(left, right, on_intersection);
       break;
     case IntersectionMethod::binary_search:
