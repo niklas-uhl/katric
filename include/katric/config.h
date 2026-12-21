@@ -285,6 +285,12 @@ struct Config {
   /// N+(u) (`--local-flags`; work d+(v) + Σ d+(u) instead of the merges'
   /// Σ (d+(v) + d+(u))). Otherwise every edge is merged.
   bool local_flags = false;
+  /// Primary load balancing: when the vertices move, move only their out-edges,
+  /// with the heads' degrees (`--move-out-edges`), so that preprocessing needs
+  /// neither a degree exchange nor an orientation. With CETRIC, the in-neighbors
+  /// move as well (without degrees), for the ghosts' out-edges. No effect with
+  /// cost function N, which decides no orientation.
+  bool move_out_edges = false;
 
   // Caliper ConfigManager configuration (e.g. "spot"); empty disables Caliper.
   // Output file via caliper_output.

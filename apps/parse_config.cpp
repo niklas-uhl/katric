@@ -143,6 +143,11 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "Local phase: mark N+(v) once per tail (with >= 2 heads) in a "
                "flag array and probe each head's N+(u), instead of merging "
                "per edge");
+  app.add_flag("--move-out-edges", conf.move_out_edges,
+               "Primary load balancing: move only the out-edges, with the "
+               "heads' degrees, and skip preprocessing's degree exchange and "
+               "orientation (with --contraction, the in-neighbors move as "
+               "well). No effect with cost function N");
 
   add_enum_option(app, "--degree-exchange", conf.degree_exchange);
   app.add_flag("--contraction", conf.contraction,

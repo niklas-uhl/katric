@@ -230,6 +230,58 @@ TEST_P(LoadBalancing, KeptOrientationMatchesKey) {
     }
 }
 
+// --move-out-edges: the redistributed graph comes back oriented and with its degrees; after preprocessing it must equal
+// the one redistributed with all edges: ranges, out-neighbors, degrees of both endpoints. With and without
+// --primary-edge-weight; with CETRIC also the same ghosts' out-edges.
+TEST_P(LoadBalancing, MoveOutEdges) {
+    for (auto const function: {katric::CostFunction::DPD, katric::CostFunction::IDPD, katric::CostFunction::IOD}) {
+        for (auto const& [edge_weight, contraction]: {std::pair(0.0, false), {0.25, false}, {0.0, true}, {0.25, true}}) {
+            katric::Config conf;
+            conf.primary_cost_function = function;
+            conf.rebalance_threshold   = 0.0;
+            conf.primary_edge_weight   = edge_weight;
+            conf.contraction           = contraction;
+            auto const balance = [&](bool move_out_edges) {
+                conf.move_out_edges = move_out_edges;
+                return katric::primary_load_balancing(katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD), conf);
+            };
+            auto reference = balance(false);
+            ASSERT_FALSE(reference.is_oriented());
+            katric::preprocessing(reference, conf);
+            auto moved = balance(true);
+            ASSERT_TRUE(moved.is_oriented());
+            katric::preprocessing(moved, conf);
+
+            ASSERT_EQ(moved.numbering().local_range(), reference.numbering().local_range());
+            for (auto const v: reference.local_vertices()) {
+                EXPECT_EQ(moved.undirected_degree(v), reference.undirected_degree(v));
+                // the ghosts differ (here only heads of out-edges), so the handles do, too
+                auto const expected = reference.local_neighbors(v);
+                auto const actual   = moved.local_neighbors(v);
+                ASSERT_EQ(actual.size(), expected.size()) << "vertex " << reference.global_id(v);
+                for (std::size_t i = 0; i < expected.size(); ++i) {
+                    EXPECT_EQ(moved.global_id(actual[i]), reference.global_id(expected[i]));
+                    EXPECT_EQ(moved.undirected_degree(actual[i]), reference.undirected_degree(expected[i]));
+                }
+            }
+            ASSERT_EQ(moved.has_ghost_out_edges(), contraction);
+            if (contraction) {
+                // as (ghost, local head) in global ids
+                auto const ghost_edges = [](katric::graph::Graph const& graph) {
+                    std::vector<std::pair<VertexId, VertexId>> result;
+                    for (auto const ghost: graph.ghosts()) {
+                        for (auto const head: graph.ghost_out_neighbors(ghost)) {
+                            result.emplace_back(graph.global_id(ghost), graph.global_id(head));
+                        }
+                    }
+                    return result;
+                };
+                EXPECT_EQ(ghost_edges(moved), ghost_edges(reference));
+            }
+        }
+    }
+}
+
 // --primary-edge-weight: mix_in_degrees() gives each vertex (1 - b) cost/C + b degree/M, scaled to 2^60; with b = 0.5
 // and the cost of vertex v being v % 7 (some zero), compared with the same formula on the full graph. Then the whole
 // load balancing with it: every vertex and edge arrives once.

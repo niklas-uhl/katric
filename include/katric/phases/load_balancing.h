@@ -61,15 +61,22 @@
 
 namespace katric {
 
-/// Moves the vertices of `G` (KaGen's CSR, with their adjacency lists) so that each rank gets a contiguous range of
-/// about C/p of the total cost C: vertex v goes to the rank whose share [r C/p, (r+1) C/p) contains the cost before v
-/// (`cost[i]` is the cost of vertex first + i). The vertices stay in global-id order, so the move is a
-/// dstl::redistribute of the degrees and of the heads. Region `redistribution`.
-inline auto redistribute(kagen::Graph&& G, std::span<std::size_t const> cost, kamping::v2::comm_view comm) -> kagen::Graph {
-    CALI_CXX_MARK_SCOPE("redistribution");
+/// What this rank gets in a move of the vertices (plan_move()).
+struct Move {
+    std::uint64_t                                 num_edges;
+    std::pair<graph::VertexId, graph::VertexId> vertex_range;
+};
+
+/// The move of redistribute(): vertex v (with `degrees[i]` edges, i its local index) goes to the rank whose share
+/// [r C/p, (r+1) C/p) of the total cost C contains the cost before v (`cost[i]` is its cost). The vertices stay in
+/// global-id order. Reports the message counters of the move, with `arrays` words per vertex and per edge, each in a
+/// message of its own. Collective.
+template <typename Degrees>
+auto plan_move(Degrees const& degrees, std::span<std::size_t const> cost, std::size_t arrays,
+               kamping::v2::comm_view comm) -> Move {
     auto const        size = static_cast<std::size_t>(comm.size());
     auto const        rank = static_cast<std::size_t>(comm.rank());
-    std::size_t const n    = G.vertex_range.second - G.vertex_range.first;
+    std::size_t const n    = degrees.size();
     KASSERT(cost.size() == n);
 
     // the cost before each vertex, globally: the ranks before (one scan), then the vertices before on this rank; the
@@ -85,13 +92,10 @@ inline auto redistribute(kagen::Graph&& G, std::span<std::size_t const> cost, ka
 
     // vertices and edges this rank sends to each rank, interleaved; and what it receives
     std::vector<std::uint64_t> send(2 * size, 0);
-    auto const degree = [&G](std::size_t i) {
-        return G.xadj[i + 1] - G.xadj[i];
-    };
     for (std::size_t i = 0; i < n; ++i) {
         auto const dest = std::min(cost_before[i] / per_pe_cost, size - 1);
         send[2 * dest]++;
-        send[2 * dest + 1] += degree(i);
+        send[2 * dest + 1] += degrees[i];
     }
     // kamping-v2 has no reduce-scatter yet
     std::array<std::uint64_t, 2> recv{};
@@ -103,44 +107,80 @@ inline auto redistribute(kagen::Graph&& G, std::span<std::size_t const> cost, ka
     profiling::MessageStatistics stats;
     for (std::size_t r = 0; r < size; ++r) {
         if (r == rank) {
-            stats.receive_volume = recv_nodes + recv_edges - send[2 * r] - send[2 * r + 1];
+            stats.receive_volume = arrays * (recv_nodes + recv_edges - send[2 * r] - send[2 * r + 1]);
             continue;
         }
-        stats.sent_messages += (send[2 * r] > 0) + (send[2 * r + 1] > 0);
-        stats.send_volume += send[2 * r] + send[2 * r + 1];
+        stats.sent_messages += arrays * ((send[2 * r] > 0) + (send[2 * r + 1] > 0));
+        stats.send_volume += arrays * (send[2 * r] + send[2 * r + 1]);
     }
+    stats.report();
 
     // the new range starts after the vertices of the ranks before
     std::uint64_t last = recv_nodes;
     kamping::v2::scan(kamping::v2::inplace, views::ref_single(last), comm);
+    return {recv_edges, {last - recv_nodes, last}};
+}
 
-    std::vector<kagen::SInt> degrees(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        degrees[i] = degree(i);
+/// Moves the vertices of `G` (KaGen's CSR, with their adjacency lists) so that each rank gets a contiguous range of
+/// about C/p of the total cost C (plan_move()). The vertices stay in global-id order, so the move is a
+/// dstl::redistribute of the degrees and of the heads. Region `redistribution`.
+inline auto redistribute(kagen::Graph&& G, std::span<std::size_t const> cost, kamping::v2::comm_view comm) -> kagen::Graph {
+    CALI_CXX_MARK_SCOPE("redistribution");
+    std::vector<kagen::SInt> degrees(G.vertex_range.second - G.vertex_range.first);
+    for (std::size_t i = 0; i < degrees.size(); ++i) {
+        degrees[i] = G.xadj[i + 1] - G.xadj[i];
     }
-    std::vector<kagen::SInt> balanced_degrees(recv_nodes);
-    kagen::Graph             balanced;
+    auto const move = plan_move(degrees, cost, 1, comm);
+    kagen::Graph balanced;
     balanced.representation = kagen::GraphRepresentation::CSR;
-    balanced.vertex_range   = {last - recv_nodes, last};
-    balanced.adjncy.resize(recv_edges);
+    balanced.vertex_range   = move.vertex_range;
+    std::vector<kagen::SInt> balanced_degrees(move.vertex_range.second - move.vertex_range.first);
+    balanced.adjncy.resize(move.num_edges);
     auto const tag = MessageTag::LoadBalancing;
     dstl::redistribute(degrees, balanced_degrees, comm, tag);
     dstl::redistribute(G.adjncy, balanced.adjncy, comm, tag);
-    balanced.xadj.resize(recv_nodes + 1, 0);
+    balanced.xadj.resize(balanced_degrees.size() + 1, 0);
     std::inclusive_scan(balanced_degrees.begin(), balanced_degrees.end(), balanced.xadj.begin() + 1);
-    stats.report();
     return balanced;
 }
 
-/// `--primary-edge-weight` β: the split cost (1 - β) cost[i]/C + β deg(i)/M of each vertex of `G` (C, M: the global
+/// redistribute() for `--move-out-edges`: each vertex moves with its degree and its out-edges, each out-edge with its
+/// head's degree, and with its in-neighbors if `edges` has them (the message counters then count the degrees of the
+/// in-neighbors, which are not sent, too). Consumes `edges`. Region `redistribution`.
+inline auto redistribute(graph::OutEdges&& edges, std::span<std::size_t const> cost, kamping::v2::comm_view comm)
+    -> graph::OutEdges {
+    CALI_CXX_MARK_SCOPE("redistribution");
+    graph::OutEdges   G         = std::move(edges);
+    auto const        move      = plan_move(G.num_neighbors(), cost, 2, comm);
+    std::size_t const num_nodes = move.vertex_range.second - move.vertex_range.first;
+    auto const        tag       = MessageTag::LoadBalancing;
+    graph::OutEdges   balanced;
+    balanced.vertex_range      = move.vertex_range;
+    balanced.with_in_neighbors = G.with_in_neighbors;
+    balanced.degrees.resize(num_nodes);
+    balanced.out_degrees.resize(num_nodes);
+    dstl::redistribute(G.degrees, balanced.degrees, comm, tag);
+    dstl::redistribute(G.out_degrees, balanced.out_degrees, comm, tag);
+    // one array after the other, each freed once sent: less memory at the peak
+    balanced.neighbors.resize(move.num_edges);
+    dstl::redistribute(G.neighbors, balanced.neighbors, comm, tag);
+    G.neighbors = {};
+    balanced.head_degrees.resize(
+        std::reduce(balanced.out_degrees.begin(), balanced.out_degrees.end(), std::size_t{0}));
+    dstl::redistribute(G.head_degrees, balanced.head_degrees, comm, tag);
+    return balanced;
+}
+
+/// `--primary-edge-weight` β: the split cost (1 - β) cost[i]/C + β degrees[i]/M of each local vertex (C, M: the global
 /// sums of `cost` and of the degrees), scaled to integers summing to about 2^60. redistribute() by it gives each rank
 /// at most about 1/p of both terms together, so at most avg/β edges and avg/(1 - β) cost (up to one vertex). If C or M
 /// is 0, only the other term counts. Collective (one allreduce).
-inline auto mix_in_degrees(std::span<std::size_t const> cost, kagen::Graph const& G, double edge_weight,
-                           kamping::v2::comm_view comm) -> std::vector<std::size_t> {
-    std::size_t const n = G.vertex_range.second - G.vertex_range.first;
+inline auto mix_in_degrees(std::span<std::size_t const> cost, std::span<graph::Degree const> degrees,
+                           double edge_weight, kamping::v2::comm_view comm) -> std::vector<std::size_t> {
+    std::size_t const n = degrees.size();
     KASSERT(cost.size() == n);
-    std::array<std::uint64_t, 2> totals{std::reduce(cost.begin(), cost.end(), std::uint64_t{0}), G.adjncy.size()};
+    std::array<std::uint64_t, 2> totals{std::reduce(cost.begin(), cost.end(), std::uint64_t{0}),
+                                        std::reduce(degrees.begin(), degrees.end(), std::uint64_t{0})};
     MPI_Allreduce(MPI_IN_PLACE, totals.data(), 2, MPI_UINT64_T, MPI_SUM, kamping::v2::handle(comm));
     double const scale       = 0x1p60;
     double       cost_weight = 1.0 - edge_weight;
@@ -155,10 +195,19 @@ inline auto mix_in_degrees(std::span<std::size_t const> cost, kagen::Graph const
     double const per_edge = totals[1] == 0 ? 0.0 : scale * edge_weight / static_cast<double>(totals[1]);
     std::vector<std::size_t> mixed(n);
     for (std::size_t i = 0; i < n; ++i) {
-        double const degree = static_cast<double>(G.xadj[i + 1] - G.xadj[i]);
-        mixed[i]            = static_cast<std::size_t>(per_cost * static_cast<double>(cost[i]) + per_edge * degree);
+        mixed[i] = static_cast<std::size_t>(per_cost * static_cast<double>(cost[i])
+                                            + per_edge * static_cast<double>(degrees[i]));
     }
     return mixed;
+}
+/// The same with the degrees of the undirected graph `G`.
+inline auto mix_in_degrees(std::span<std::size_t const> cost, kagen::Graph const& G, double edge_weight,
+                           kamping::v2::comm_view comm) -> std::vector<std::size_t> {
+    std::vector<graph::Degree> degrees(G.vertex_range.second - G.vertex_range.first);
+    for (std::size_t i = 0; i < degrees.size(); ++i) {
+        degrees[i] = G.xadj[i + 1] - G.xadj[i];
+    }
+    return mix_in_degrees(cost, degrees, edge_weight, comm);
 }
 
 /// The orientation by (degree, global id) of the undirected graph `G`, decided
@@ -333,7 +382,8 @@ inline auto exceeds_threshold(std::span<std::size_t const> cost,
 /// does not exceed the threshold, `G` is kept without the out-degree exchange.
 /// Returns the cost if it does, nothing otherwise; then `G` keeps the cost
 /// function's orientation (Graph::keep_orientation(), the key of
-/// preprocessing), so that preprocessing does not decide it again. Counters
+/// preprocessing), so that preprocessing does not decide it again. With
+/// `--move-out-edges`, `G` keeps it in both cases. Counters
 /// `rank_cost` (if
 /// computed), `rank_send_cost` (with `--primary-send-weight`, each rank's sum
 /// of the send term, included in the costs) and `rebalanced` (1 on every rank
@@ -380,6 +430,13 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
     G.keep_orientation(std::move(orientation.is_out_edge));
     return std::nullopt;
   };
+  auto const move = [&](std::vector<std::size_t> cost) {
+    profiling::counter_add("rebalanced", 1);
+    if (conf.move_out_edges) {
+      G.keep_orientation(std::move(orientation.is_out_edge));
+    }
+    return cost;
+  };
   if (conf.primary_cost_function == CostFunction::IOD) {
     // exact without the ghosts' out-degrees: no precheck, no out-degree exchange
     auto cost = with_send(vertex_costs(
@@ -387,8 +444,7 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
     if (!exceeds_threshold(cost, threshold, comm, "rank_cost")) {
       return keep();
     }
-    profiling::counter_add("rebalanced", 1);
-    return cost;
+    return move(std::move(cost));
   }
   if (conf.rebalance_precheck == RebalancePrecheck::degree_bound) {
     auto const bound =
@@ -417,8 +473,7 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
   if (!exceeds_threshold(cost, threshold, comm, "rank_cost")) {
     return keep();
   }
-  profiling::counter_add("rebalanced", 1);
-  return cost;
+  return move(std::move(cost));
 }
 
 /// Repartitions `G` into contiguous vertex ranges of equal cost
@@ -427,7 +482,9 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
 /// over the ranks exceeds `--rebalance-threshold` (costs_if_imbalanced());
 /// otherwise returns `G`, with the degrees and the ghost push pattern the cost
 /// function computed, so that preprocessing does not exchange the degrees
-/// again. Consumes `G`: it is freed before the vertices move.
+/// again. Consumes `G`: it is freed before the vertices move. With
+/// `--move-out-edges`, a redistributed graph comes back oriented and with its
+/// degrees. Region `build_graph`: the new graph from the received edges.
 inline auto primary_load_balancing(graph::Graph&& G, Config const& conf)
     -> graph::Graph {
   CALI_CXX_MARK_SCOPE("primary_load_balancing");
@@ -435,19 +492,27 @@ inline auto primary_load_balancing(graph::Graph&& G, Config const& conf)
     return std::move(G);
   }
   auto const comm = G.comm();
-  auto const cost = costs_if_imbalanced(G, conf);
+  auto cost = costs_if_imbalanced(G, conf);
   if (!cost) {
     return std::move(G);
   }
+  if (conf.move_out_edges && G.has_kept_orientation()) {
+    auto edges = graph::to_out_edges(std::move(G), conf.contraction);
+    if (conf.primary_edge_weight > 0.0) {
+      cost = mix_in_degrees(*cost, edges.degrees, conf.primary_edge_weight,
+                            comm);
+    }
+    auto balanced = redistribute(std::move(edges), *cost, comm);
+    CALI_CXX_MARK_SCOPE("build_graph");
+    return graph::Graph::from_out_edges(std::move(balanced), comm);
+  }
   auto input = graph::to_kagen_graph(std::move(G));
   if (conf.primary_edge_weight > 0.0) {
-    auto const mixed =
-        mix_in_degrees(*cost, input, conf.primary_edge_weight, comm);
-    return graph::Graph::from_kagen(redistribute(std::move(input), mixed, comm),
-                                    comm);
+    cost = mix_in_degrees(*cost, input, conf.primary_edge_weight, comm);
   }
-  return graph::Graph::from_kagen(redistribute(std::move(input), *cost, comm),
-                                  comm);
+  auto const balanced = redistribute(std::move(input), *cost, comm);
+  CALI_CXX_MARK_SCOPE("build_graph");
+  return graph::Graph::from_kagen(balanced, comm);
 }
 
 }  // namespace katric
