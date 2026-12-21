@@ -291,6 +291,54 @@ auto vertex_costs(graph::Graph const& G,
   return cost;
 }
 
+/// d+(u) of every hub u among this rank's vertices, else 0; by local index,
+/// the ghosts after the local vertices.
+inline auto hub_out_degrees(graph::Graph const& G, HubLists const& hubs)
+    -> std::vector<std::uint64_t> {
+  auto const& numbering = G.numbering();
+  std::size_t const n = G.num_local_vertices();
+  std::vector<std::uint64_t> out_degrees(n + G.num_ghosts(), 0);
+  hubs.for_each([&](graph::VertexId u, auto neighbors) {
+    if (auto const vertex = find_handle(G, u)) {
+      std::size_t const index = numbering.is_local(*vertex)
+                                    ? numbering.to_local_index(*vertex)
+                                    : n + numbering.to_ghost_index(*vertex);
+      out_degrees[index] = neighbors.size();
+    }
+  });
+  return out_degrees;
+}
+
+/// Moves the hubs' handling work in the IOD costs `cost` to where it is done
+/// with replicated hubs: a hub u costs nothing, each in-neighbor v of u costs
+/// d+(u) more. The total stays the same. Region `cost_function_evaluation`.
+inline void charge_hubs_to_senders(graph::Graph const& G,
+                                   CostOrientation const& o,
+                                   HubLists const& hubs,
+                                   std::vector<std::size_t>& cost) {
+  using graph::VertexHandle;
+  CALI_CXX_MARK_SCOPE("cost_function_evaluation");
+  auto const& numbering = G.numbering();
+  std::size_t const n = G.num_local_vertices();
+  auto const hub_out_degree = hub_out_degrees(G, hubs);
+  hubs.for_each([&](graph::VertexId u, auto) {
+    if (G.is_local_id(u)) {
+      cost[G.to_local_index(G.handle(u))] = 0;
+    }
+  });
+  std::size_t edge = 0;
+  for (VertexHandle const v : G.local_vertices()) {
+    for (VertexHandle const u : G.local_neighbors(v)) {
+      if (o.is_out_edge[edge++]) {
+        cost[numbering.to_local_index(v)] +=
+            hub_out_degree[numbering.is_local(u)
+                               ? numbering.to_local_index(u)
+                               : n + numbering.to_ghost_index(u)];
+      }
+    }
+  }
+}
+
 /// `--primary-send-weight` w: w d+(v) dest(v) for every local vertex v, the
 /// elements v sends in the global phase (its out-neighborhood to each of the
 /// dest(v) ranks owning a cut out-neighbor), with the orientation `o` and the
@@ -372,6 +420,16 @@ inline auto exceeds_threshold(std::span<std::size_t const> cost,
   return total > 0 && static_cast<double>(max) > threshold * achievable;
 }
 
+/// Whether a redistribution by the primary load balancing moves only the
+/// out-edges (`--move-out-edges`; with CETRIC also the in-neighbors, for the
+/// ghosts' out-edges): not if the selection of hot-target pairs needs the
+/// undirected graph afterwards.
+inline auto moves_out_edges(Config const& conf) -> bool {
+  return conf.move_out_edges &&
+         (conf.hot_target_selection == HotTargetSelection::hubs ||
+          conf.hot_target_factor <= 0.0);
+}
+
 /// Whether the primary load balancing should redistribute `G`: the cost's
 /// max over the ranks exceeds `--rebalance-threshold` times the achievable
 /// (exceeds_threshold(): max(avg, largest vertex)). N is the vertex
@@ -383,15 +441,18 @@ inline auto exceeds_threshold(std::span<std::size_t const> cost,
 /// Returns the cost if it does, nothing otherwise; then `G` keeps the cost
 /// function's orientation (Graph::keep_orientation(), the key of
 /// preprocessing), so that preprocessing does not decide it again. With
-/// `--move-out-edges`, `G` keeps it in both cases. Counters
+/// moves_out_edges(), `G` keeps it in both cases. Counters
 /// `rank_cost` (if
 /// computed), `rank_send_cost` (with `--primary-send-weight`, each rank's sum
 /// of the send term, included in the costs) and `rebalanced` (1 on every rank
-/// if so). Regions
+/// if so). With `--hot-target-selection hubs`, also gathers the hubs into
+/// `hubs` (gather_hubs(); not with cost function N), and IOD charges their work
+/// to their in-neighbors (charge_hubs_to_senders(); DiTriC only). Regions
 /// `cost_function_communication` (the exchanges of the ghosts' degrees and
 /// out-degrees) and `cost_function_evaluation` (the orientation and the costs,
 /// entered several times).
-inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
+inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf,
+                                HubLists& hubs)
     -> std::optional<std::vector<std::size_t>> {
   using graph::VertexHandle;
   auto const comm = G.comm();
@@ -411,6 +472,11 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
     G.exchange_ghost_degrees(conf.degree_exchange, MessageTag::CostFunction);
   }
   auto orientation = cost_orientation(G);
+  if (conf.hot_target_selection == HotTargetSelection::hubs) {
+    hubs = gather_hubs(G, conf, [&](std::size_t edge) -> bool {
+      return orientation.is_out_edge[edge];
+    });
+  }
   // --primary-send-weight: the send term, added to both costs below
   auto const send = send_costs(G, conf, orientation);
   if (!send.empty()) {
@@ -432,15 +498,21 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
   };
   auto const move = [&](std::vector<std::size_t> cost) {
     profiling::counter_add("rebalanced", 1);
-    if (conf.move_out_edges) {
+    if (moves_out_edges(conf)) {
       G.keep_orientation(std::move(orientation.is_out_edge));
     }
     return cost;
   };
   if (conf.primary_cost_function == CostFunction::IOD) {
     // exact without the ghosts' out-degrees: no precheck, no out-degree exchange
-    auto cost = with_send(vertex_costs(
-        G, conf, orientation, [](VertexHandle) -> std::uint64_t { return 0; }));
+    auto cost = vertex_costs(G, conf, orientation,
+                             [](VertexHandle) -> std::uint64_t { return 0; });
+    // not with CETRIC: the local phase at the hub's rank still intersects the
+    // ghosts' edges to it
+    if (hubs.gathered && !conf.contraction) {
+      charge_hubs_to_senders(G, orientation, hubs, cost);
+    }
+    cost = with_send(std::move(cost));
     if (!exceeds_threshold(cost, threshold, comm, "rank_cost")) {
       return keep();
     }
@@ -483,20 +555,21 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
 /// otherwise returns `G`, with the degrees and the ghost push pattern the cost
 /// function computed, so that preprocessing does not exchange the degrees
 /// again. Consumes `G`: it is freed before the vertices move. With
-/// `--move-out-edges`, a redistributed graph comes back oriented and with its
-/// degrees. Region `build_graph`: the new graph from the received edges.
-inline auto primary_load_balancing(graph::Graph&& G, Config const& conf)
-    -> graph::Graph {
+/// moves_out_edges(), a redistributed graph comes back oriented and with its
+/// degrees. `hubs`: see costs_if_imbalanced(). Region `build_graph`: the new
+/// graph from the received edges.
+inline auto primary_load_balancing(graph::Graph&& G, Config const& conf,
+                                   HubLists& hubs) -> graph::Graph {
   CALI_CXX_MARK_SCOPE("primary_load_balancing");
   if (conf.primary_cost_function == CostFunction::none) {
     return std::move(G);
   }
   auto const comm = G.comm();
-  auto cost = costs_if_imbalanced(G, conf);
+  auto cost = costs_if_imbalanced(G, conf, hubs);
   if (!cost) {
     return std::move(G);
   }
-  if (conf.move_out_edges && G.has_kept_orientation()) {
+  if (moves_out_edges(conf) && G.has_kept_orientation()) {
     auto edges = graph::to_out_edges(std::move(G), conf.contraction);
     if (conf.primary_edge_weight > 0.0) {
       cost = mix_in_degrees(*cost, edges.degrees, conf.primary_edge_weight,
@@ -513,6 +586,13 @@ inline auto primary_load_balancing(graph::Graph&& G, Config const& conf)
   auto const balanced = redistribute(std::move(input), *cost, comm);
   CALI_CXX_MARK_SCOPE("build_graph");
   return graph::Graph::from_kagen(balanced, comm);
+}
+
+/// primary_load_balancing() for callers that need no hubs.
+inline auto primary_load_balancing(graph::Graph&& G, Config const& conf)
+    -> graph::Graph {
+  HubLists hubs;
+  return primary_load_balancing(std::move(G), conf, hubs);
 }
 
 }  // namespace katric

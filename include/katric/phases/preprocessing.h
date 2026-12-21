@@ -19,6 +19,7 @@
 #include "katric/ghost_exchange.h"
 #include "katric/graph/graph.h"
 #include "katric/message_tags.h"
+#include "katric/phases/hot_targets.h"
 
 namespace katric {
 
@@ -37,14 +38,20 @@ inline auto degree_key(graph::Graph const& G) {
 /// (`sorting`), in place. With `--contraction`, also the ghosts' out-edges to
 /// local vertices, so that the local phase finds every triangle with two local
 /// vertices. Counters (region `preprocessing`) `local_nodes`, `out_edges`,
-/// `cut_out_edges`, `max_out_degree` of the oriented graph.
-inline void preprocessing(graph::Graph& G, Config const& conf) {
+/// `cut_out_edges`, `max_out_degree` of the oriented graph. Returns the hot
+/// targets to replicate (`--replicate-hot-targets`, selected between the degree
+/// exchange and the orientation; the hubs in `hubs`, which are gathered here if
+/// the load balancing did not; empty when off).
+inline auto preprocessing(graph::Graph& G, Config const& conf, HubLists& hubs)
+    -> HotTargets {
   CALI_CXX_MARK_SCOPE("preprocessing");
+  HotTargets hot;
   if (!G.is_oriented()) {  // else: --move-out-edges, with the degrees
     {
       CALI_CXX_MARK_SCOPE("degree_exchange");
       G.exchange_ghost_degrees(conf.degree_exchange, MessageTag::Orientation);
     }
+    hot = select_hot_targets(G, conf, degree_key(G));
     {
       CALI_CXX_MARK_SCOPE("orientation");
       if (G.has_kept_orientation()) {  // decided by the cost function, same key
@@ -57,6 +64,12 @@ inline void preprocessing(graph::Graph& G, Config const& conf) {
   {
     CALI_CXX_MARK_SCOPE("sorting");
     G.sort_neighborhoods();
+  }
+  if (conf.hot_target_selection == HotTargetSelection::hubs) {
+    if (!hubs.gathered) {  // no cost function with degrees
+      hubs = gather_hubs(G, conf, [](std::size_t) { return true; });
+    }
+    hot = own_hubs(G, hubs);
   }
   // the shape of the oriented graph per rank (after any redistribution; the
   // input's is in `ingest`): what the global phase sends
@@ -74,6 +87,13 @@ inline void preprocessing(graph::Graph& G, Config const& conf) {
                          static_cast<std::int64_t>(cut_out_edges));
   profiling::counter_add("max_out_degree",
                          static_cast<std::int64_t>(max_out_degree));
+  return hot;
+}
+
+/// preprocessing() without hubs from the load balancing.
+inline auto preprocessing(graph::Graph& G, Config const& conf) -> HotTargets {
+  HubLists hubs;
+  return preprocessing(G, conf, hubs);
 }
 
 }  // namespace katric

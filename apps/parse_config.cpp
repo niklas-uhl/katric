@@ -147,7 +147,8 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "Primary load balancing: move only the out-edges, with the "
                "heads' degrees, and skip preprocessing's degree exchange and "
                "orientation (with --contraction, the in-neighbors move as "
-               "well). No effect with cost function N");
+               "well). No effect with cost function N or "
+               "--replicate-hot-targets (selection load)");
   app.add_flag("--share-neighborhoods", conf.share_neighborhoods,
                "Global phase: vertices of a rank with the same out-neighbors "
                "send them once to each rank, with the ids of all of them");
@@ -156,6 +157,24 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "out-neighbors")
       ->check(CLI::Range(std::size_t{2},
                          std::numeric_limits<std::size_t>::max()));
+  app.add_option("--replicate-hot-targets", conf.hot_target_factor,
+                 "Global phase: ranks above this factor x the average load "
+                 "hand the intersections of (target, sender rank) pairs to "
+                 "the senders, with a replica of the target's "
+                 "out-neighborhood (0: off; DiTriC only)")
+      ->check(CLI::NonNegativeNumber);
+  app.add_option("--hot-target-min-in", conf.hot_target_min_in,
+                 "--replicate-hot-targets: offer a pair only with at least "
+                 "this many in-neighbors of the target on the sender rank")
+      ->check(CLI::PositiveNumber);
+  add_enum_option(app, "--hot-target-selection", conf.hot_target_selection)
+      ->description("load: the pairs of --replicate-hot-targets. hubs: the "
+                    "vertices of highest in-degree, replicated on every rank "
+                    "(--replicate-hot-targets has no effect)");
+  app.add_option("--hub-budget", conf.hub_budget,
+                 "--hot-target-selection hubs: replicate out-neighborhoods up "
+                 "to this fraction of the average number of out-edges per rank")
+      ->check(CLI::NonNegativeNumber);
   app.add_flag("--count-messages-only", conf.count_messages_only,
                "Global phase: build the messages, but count them instead of "
                "sending them (the triangle count is incomplete)");
