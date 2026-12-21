@@ -96,6 +96,35 @@ TEST(IntersectionTest, Simple) {
     }
 }
 
+// one set filled, probed and cleared for several lists, also after growing
+TEST(IdHashSetTest, ReuseAfterClear) {
+    katric::IdHashSet  set;
+    std::mt19937_64    eng(42);
+    for (size_t const size: {3, 1000, 10, 4000, 1}) {
+        std::uniform_int_distribution<std::uint64_t> value_dist(0, 4 * size);
+        auto const                                   gen = [&] {
+            std::vector<std::uint64_t> v(size);
+            std::generate(v.begin(), v.end(), [&] { return value_dist(eng); });
+            std::sort(v.begin(), v.end());
+            v.erase(std::unique(v.begin(), v.end()), v.end());
+            return v;
+        };
+        auto const                 keys = gen();
+        auto const                 probes = gen();
+        std::vector<std::uint64_t> expected;
+        std::set_intersection(keys.begin(), keys.end(), probes.begin(), probes.end(), std::back_inserter(expected));
+        std::vector<std::uint64_t> hits;
+        auto const                 on_hit = [&](std::uint64_t key) { hits.push_back(key); };
+        set.fill(keys);
+        set.probe(probes, on_hit);
+        EXPECT_THAT(hits, ::testing::ElementsAreArray(expected));
+        set.clear(keys);
+        hits.clear();
+        set.probe(keys, on_hit);
+        EXPECT_THAT(hits, ::testing::IsEmpty());
+    }
+}
+
 TEST(IntersectionTest, Random) {
     constexpr size_t                      max_length = 1000;
     constexpr size_t                      iterations = 100;

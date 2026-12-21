@@ -39,7 +39,7 @@ if(TARGET katric)
   set(example_configs "cetric" "ditric" "ditric-grid" "ditric-dense-exchange" "cetric-grid-exchange"
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
       "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
-      "ditric-credit-elements" "ditric-cost-only")
+      "ditric-credit-elements" "ditric-cost-only" "ditric-hash-multi" "ditric-hash-multi-untrimmed" "cetric-hash-multi")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -58,6 +58,10 @@ if(TARGET katric)
                               --rebalance-threshold 0 --primary-edge-weight 0.25)
   set(args_ditric-cost-only --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
                             --rebalance-threshold 0 --primary-edge-weight 0)
+  # received messages hashed if several targets share them
+  set(args_ditric-hash-multi --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --intersection-method hash-multi)
+  set(args_ditric-hash-multi-untrimmed ${args_ditric-hash-multi} --no-message-trimming)
+  set(args_cetric-hash-multi --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --intersection-method hash-multi)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements
                                   --buffer-size 256)

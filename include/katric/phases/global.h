@@ -122,6 +122,23 @@ inline void process_message(graph::Graph const& G,
   auto const entries = message.subspan(1);
   KASSERT(!G.is_local_id(v));
   KASSERT(std::ranges::is_sorted(entries));
+  // `--intersection-method hash-multi`: hash the message if at least two
+  // targets share it
+  bool hash = false;
+  if (conf.intersection_method == IntersectionMethod::hash_multi) {
+    std::size_t targets = 0;
+    for (graph::VertexId const u_global : entries) {
+      if (G.is_local_id(u_global) &&
+          !G.global_neighbors(G.handle(u_global)).empty() && ++targets == 2) {
+        hash = true;
+        break;
+      }
+    }
+  }
+  auto& set = thread_hash_set();
+  if (hash) {
+    set.fill(entries);
+  }
   for (graph::VertexId const u_global : entries) {
     if (!G.is_local_id(u_global)) {
       continue;
@@ -135,13 +152,18 @@ inline void process_message(graph::Graph const& G,
     // for the edge (v, u) we check the open wedges (v, u, w) for w in N+(u)
     counters.wedge_checks += u_neighbors.size();
     counters.intersection_size_global += entries.size() + u_neighbors.size();
-    intersection(
-        u_neighbors, entries,
-        [&](graph::VertexId w) {
-          counters.triangles++;
-          triangles.record(Triangle{v, u_global, w});
-        },
-        conf);
+    auto const on_triangle = [&](graph::VertexId w) {
+      counters.triangles++;
+      triangles.record(Triangle{v, u_global, w});
+    };
+    if (hash) {
+      set.probe(u_neighbors, on_triangle);
+    } else {
+      intersection(u_neighbors, entries, on_triangle, conf);
+    }
+  }
+  if (hash) {
+    set.clear(entries);
   }
 }
 
