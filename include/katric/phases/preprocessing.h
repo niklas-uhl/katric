@@ -32,23 +32,26 @@ inline auto degree_key(graph::Graph const& G) {
 
 /// Degree exchange (region `degree_exchange`) and orientation by (degree,
 /// global id) (region `orientation`; taken from the primary load balancing's
-/// cost function if it kept the graph), then the neighborhoods sorted by handle
+/// cost function if it kept the graph), both skipped if the load balancing moved
+/// only the out-edges (`--move-out-edges`), then the neighborhoods sorted by handle
 /// (`sorting`), in place. With `--contraction`, also the ghosts' out-edges to
 /// local vertices, so that the local phase finds every triangle with two local
 /// vertices. Counters (region `preprocessing`) `local_nodes`, `out_edges`,
 /// `cut_out_edges`, `max_out_degree` of the oriented graph.
 inline void preprocessing(graph::Graph& G, Config const& conf) {
   CALI_CXX_MARK_SCOPE("preprocessing");
-  {
-    CALI_CXX_MARK_SCOPE("degree_exchange");
-    G.exchange_ghost_degrees(conf.degree_exchange, MessageTag::Orientation);
-  }
-  {
-    CALI_CXX_MARK_SCOPE("orientation");
-    if (G.has_kept_orientation()) {  // decided by the cost function, same key
-      G.orient_by_kept(conf.contraction);
-    } else {
-      G.orient(degree_key(G), conf.contraction);
+  if (!G.is_oriented()) {  // else: --move-out-edges, with the degrees
+    {
+      CALI_CXX_MARK_SCOPE("degree_exchange");
+      G.exchange_ghost_degrees(conf.degree_exchange, MessageTag::Orientation);
+    }
+    {
+      CALI_CXX_MARK_SCOPE("orientation");
+      if (G.has_kept_orientation()) {  // decided by the cost function, same key
+        G.orient_by_kept(conf.contraction);
+      } else {
+        G.orient(degree_key(G), conf.contraction);
+      }
     }
   }
   {
