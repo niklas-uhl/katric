@@ -87,9 +87,9 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
       ->check(CLI::Range(0.0, 0.99))
       ->capture_default_str();
   app.add_option("--primary-send-weight", conf.primary_send_weight,
-                 "IDPD only: add w * d+(v) * (ranks holding a cut out-neighbor "
+                 "IDPD and IOD only: add w * d+(v) * (ranks holding a cut out-neighbor "
                  "of v) to the cost, the elements v sends, at w intersected "
-                 "elements each (0 = IDPD alone)")
+                 "elements each (0 = the cost alone)")
       ->check(CLI::NonNegativeNumber)
       ->capture_default_str();
   app.add_flag("--log-memory", conf.log_memory,

@@ -93,7 +93,7 @@ TEST_P(LoadBalancing, BalancingWithDegree) {
 
 // vertex_costs() against a count on the full graph, with the orientation by (degree, global id): DPD over the
 // out-neighbors, IDPD over the in-neighbors, each with the ghosts' out-degrees and with them bounded by their degrees
-// (for IDPD that is IDD, the --rebalance-precheck degree-bound).
+// (for IDPD that is IDD, the --rebalance-precheck degree-bound). IOD: d+(v) per in-neighbor, no ghosts' out-degrees.
 TEST_P(LoadBalancing, VertexCosts) {
     auto const key        = [&](VertexId v) { return std::pair(G_full[v].size(), v); };
     auto const out_degree = [&](VertexId v) {
@@ -105,7 +105,7 @@ TEST_P(LoadBalancing, VertexCosts) {
     };
     auto const [first, last] = G.vertex_range;
     auto const is_local      = [&](VertexId v) { return first <= v && v < last; };
-    for (auto const function: {katric::CostFunction::DPD, katric::CostFunction::IDPD}) {
+    for (auto const function: {katric::CostFunction::DPD, katric::CostFunction::IDPD, katric::CostFunction::IOD}) {
         for (bool const bounded: {false, true}) {
             katric::Config conf;
             conf.primary_cost_function = function;
@@ -123,6 +123,10 @@ TEST_P(LoadBalancing, VertexCosts) {
                     VertexId const u   = e.head;
                     bool const     out = key(v) < key(u);
                     if (out != (function == katric::CostFunction::DPD)) {
+                        continue;
+                    }
+                    if (function == katric::CostFunction::IOD) {
+                        expected += out_degree(v);
                         continue;
                     }
                     bool const ghost_degree = bounded && !is_local(u);
