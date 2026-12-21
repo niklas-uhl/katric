@@ -56,6 +56,11 @@ enum class TaskPoolType { std_thread, task_group };
 /// in-degree x out-degree; `none` turns the load balancing off). See
 /// vertex_costs() (katric/phases/load_balancing.h).
 enum class CostFunction { none, N, DPD, IDPD, IOD };
+/// Which targets' out-neighborhoods are replicated, `--hot-target-selection`
+/// (katric/phases/hot_targets.h). load: pairs (target, sender rank) offered by
+/// ranks above `--replicate-hot-targets` x the average load. hubs: the
+/// vertices of highest in-degree, on every rank.
+enum class HotTargetSelection { load, hubs };
 /// What the primary load balancing checks before computing the cost,
 /// `--rebalance-precheck`. See primary_load_balancing().
 enum class RebalancePrecheck {
@@ -289,7 +294,8 @@ struct Config {
   /// with the heads' degrees (`--move-out-edges`), so that preprocessing needs
   /// neither a degree exchange nor an orientation. With CETRIC, the in-neighbors
   /// move as well (without degrees), for the ghosts' out-edges. No effect with
-  /// cost function N, which decides no orientation.
+  /// cost function N, which decides no orientation, and with
+  /// `--replicate-hot-targets`, whose selection needs the undirected graph.
   bool move_out_edges = false;
   /// Global phase: local vertices with the same N+ send it once to each rank,
   /// with the ids of all of them (`--share-neighborhoods`); the receiver
@@ -300,6 +306,19 @@ struct Config {
   /// (`--share-min-neighbors`; one closes no triangle). Short lists save little
   /// and are most of the search.
   std::size_t share_min_neighbors = 2;
+  /// Hot-target replication (`--replicate-hot-targets F`, 0 = off; DiTriC
+  /// without contraction, see katric/phases/hot_targets.h): a rank above F x
+  /// the average load offers pairs (target u, sender rank A) with at least
+  /// `--hot-target-min-in` in-neighbors of u on A; A accepts up to the average
+  /// and intersects for them with a replica of N+(u).
+  double hot_target_factor = 0.0;
+  std::size_t hot_target_min_in = 4;
+  /// `--hot-target-selection hubs` (DiTriC and CETRIC) replicates the
+  /// vertices of highest in-degree on every rank, whatever the factor above is,
+  /// while their out-neighborhoods fit `--hub-budget` x the average number of
+  /// out-edges per rank.
+  HotTargetSelection hot_target_selection = HotTargetSelection::load;
+  double hub_budget = 0.1;
   /// Global phase: build every message, but count it instead of sending it
   /// (`--count-messages-only`): the traffic per rank at many (oversubscribed)
   /// ranks; the triangle count is incomplete.

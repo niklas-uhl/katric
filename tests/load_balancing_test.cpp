@@ -282,6 +282,39 @@ TEST_P(LoadBalancing, MoveOutEdges) {
     }
 }
 
+// --hot-target-selection hubs with IOD: the hubs cost nothing, their work is charged to their in-neighbors, and the total
+// cost over all ranks stays the same.
+TEST_P(LoadBalancing, HubsChargedToSenders) {
+    katric::Config conf;
+    conf.primary_cost_function = katric::CostFunction::IOD;
+    conf.hot_target_selection  = katric::HotTargetSelection::hubs;
+    auto graph = katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD);
+    graph.exchange_ghost_degrees(conf.degree_exchange, katric::MessageTag::CostFunction);
+    auto const orientation = katric::cost_orientation(graph);
+    auto const iod =
+        katric::vertex_costs(graph, conf, orientation, [](katric::graph::VertexHandle) -> std::uint64_t { return 0; });
+    auto const total = [](std::vector<std::size_t> const& cost) {
+        std::uint64_t sum = std::accumulate(cost.begin(), cost.end(), std::uint64_t{0});
+        MPI_Allreduce(MPI_IN_PLACE, &sum, 1, MPI_UINT64_T, MPI_SUM, MPI_COMM_WORLD);
+        return sum;
+    };
+    for (double const budget: {0.1, 1.0, 100.0}) {
+        conf.hub_budget = budget;
+        auto const hubs = katric::gather_hubs(graph, conf, [&](std::size_t edge) -> bool {
+            return orientation.is_out_edge[edge];
+        });
+        auto cost = iod;
+        katric::charge_hubs_to_senders(graph, orientation, hubs, cost);
+        EXPECT_EQ(total(cost), total(iod));
+        hubs.for_each([&](VertexId u, auto neighbors) {
+            EXPECT_TRUE(std::ranges::is_sorted(neighbors));
+            if (graph.is_local_id(u)) {
+                EXPECT_EQ(neighbors.size(), orientation.local_out_degree[graph.to_local_index(graph.handle(u))]);
+            }
+        });
+    }
+}
+
 // --primary-edge-weight: mix_in_degrees() gives each vertex (1 - b) cost/C + b degree/M, scaled to 2^60; with b = 0.5
 // and the cost of vertex v being v % 7 (some zero), compared with the same formula on the full graph. Then the whole
 // load balancing with it: every vertex and edge arrives once.
