@@ -89,3 +89,4 @@ __pycache__/
 
 # Working notes (not published)
 notes/
+.env

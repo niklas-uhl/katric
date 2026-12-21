@@ -30,6 +30,15 @@ run-local suite="smoke" +args="": kaval
 run-supermuc-experiment experiment +args="": kaval
     {{ kaval }} --machine supermuc --module-config katric --command-template ./kaval/command-templates/supermuc-IntelMPI-OpenMP.txt --min-cores 48 {{ experiment }} {{ args }}
 
+# Generate SLURM job files for the institute's single-node machines (spack env `katric`: gcc 15.2, Intel MPI,
+# cmake). One build dir per node (-march=native): a CMakeUserPresets.json preset inheriting `experiments` with
+# binaryDir build-$env{SLURMD_NODENAME}, configured and built in a job on that node; then BUILD_DIR=<that dir>.
+# Graphs: WORK_pn72pu (e.g. in .env) must hold graphs/ in the SuperMUC layout. Slurm counts hardware threads: one rank
+# per physical core is -n <cores> --ntasks-per-core=1. Submit a job file with
+#   sbatch -p <node> --exclusive -N 1 -n <cores> --ntasks-per-core=1 <jobfile>
+run-i10-experiment experiment +args="": kaval
+    {{ kaval }} --machine generic-job-file --module-restore-cmd ". /nfs/spack/setup-nocomp.sh && spack env activate" --module-config katric --command-template ./experiments/command-templates/i10-IntelMPI-OpenMP.txt {{ experiment }} {{ args }}
+
 # Generate (and submit) SLURM jobs for HoreKa (as KaCCv2: power-of-two multiples of a node)
 run-horeka-experiment experiment +args="": kaval
     {{ kaval }} --machine horeka --module-config katric --command-template ./kaval/command-templates/horeka-IntelMPI.txt --cores node-size-pow2 --min-cores 64 {{ experiment }} {{ args }}
