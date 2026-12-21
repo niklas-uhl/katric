@@ -40,7 +40,8 @@ if(TARGET katric)
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
       "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
       "ditric-credit-elements" "ditric-cost-only" "ditric-hash-multi" "ditric-hash-multi-untrimmed" "cetric-hash-multi"
-      "ditric-local-flags" "cetric-local-flags" "ditric-local-flags-overlap")
+      "ditric-local-flags" "cetric-local-flags" "ditric-local-flags-overlap"
+      "ditric-iod" "cetric-iod")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -67,6 +68,11 @@ if(TARGET katric)
   set(args_ditric-local-flags --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --local-flags)
   set(args_cetric-local-flags --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --local-flags)
   set(args_ditric-local-flags-overlap ${args_ditric-local-flags} --overlap-local-phase)
+  # always redistribute, by in-degree x out-degree
+  set(args_ditric-iod --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IOD
+                      --rebalance-threshold 0)
+  set(args_cetric-iod --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --primary-cost-function IOD
+                      --rebalance-threshold 0)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements
                                   --buffer-size 256)

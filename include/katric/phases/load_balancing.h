@@ -195,8 +195,11 @@ inline auto cost_orientation(graph::Graph const& G) -> CostOrientation {
 /// The primary load balancing's cost of every local vertex
 /// (`--primary-cost-function` DPD or IDPD, PATRIC's cost functions): DPD = Σ
 /// over out-neighbors u of d+(v) + d+(u) (the tail-compute work), IDPD = the
-/// same over in-neighbors (push), both with the orientation `o`.
-/// `ghost_out_degree(ghost)` gives a ghost's out-degree: exchanged, or bounded
+/// same over in-neighbors (push), both with the orientation `o`. IOD = d-(v)
+/// d+(v), the push work at the head when each message is hashed once
+/// (intersection kernels hash, hash-multi: Σ over in-neighbors of d+(v));
+/// it needs only the vertex's own degrees, not the ghosts' out-degrees, and
+/// does not change when vertices move. `ghost_out_degree(ghost)` gives a ghost's out-degree: exchanged, or bounded
 /// by its degree (for IDPD that is IDD, which needs only the degree exchange
 /// and is an upper bound of IDPD per vertex). Region
 /// `cost_function_evaluation`.
@@ -217,6 +220,17 @@ auto vertex_costs(graph::Graph const& G,
   bool const over_out_edges = conf.primary_cost_function == CostFunction::DPD;
   std::vector<std::size_t> cost(G.num_local_vertices(), 0);
   std::size_t edge = 0;
+  if (conf.primary_cost_function == CostFunction::IOD) {
+    for (VertexHandle const v : G.local_vertices()) {
+      std::size_t const index = numbering.to_local_index(v);
+      std::uint64_t in_degree = 0;
+      for ([[maybe_unused]] VertexHandle const u : G.local_neighbors(v)) {
+        in_degree += o.is_out_edge[edge++] ? 0 : 1;
+      }
+      cost[index] = in_degree * o.local_out_degree[index];
+    }
+    return cost;
+  }
   for (VertexHandle const v : G.local_vertices()) {
     std::size_t& cost_v = cost[numbering.to_local_index(v)];
     for (VertexHandle const u : G.local_neighbors(v)) {
@@ -234,15 +248,16 @@ auto vertex_costs(graph::Graph const& G,
 /// owners of the current distribution (the final ranges are not known yet;
 /// message trimming is ignored, so it is an upper bound). Neighborhoods need
 /// not be sorted: the ranks seen are marked per vertex. Empty for w = 0 and
-/// for cost functions other than IDPD (push: v sends; DPD computes at the
-/// tail).
+/// for cost functions other than IDPD and IOD (push: v sends; DPD computes at
+/// the tail).
 /// Region `cost_function_evaluation`.
 inline auto send_costs(graph::Graph const& G,
                        Config const& conf,
                        CostOrientation const& o) -> std::vector<std::size_t> {
   using graph::VertexHandle;
   if (conf.primary_send_weight <= 0.0 ||
-      conf.primary_cost_function != CostFunction::IDPD) {
+      (conf.primary_cost_function != CostFunction::IDPD &&
+       conf.primary_cost_function != CostFunction::IOD)) {
     return {};
   }
   CALI_CXX_MARK_SCOPE("cost_function_evaluation");
@@ -338,7 +353,8 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
     return exceeds ? std::optional(std::move(cost)) : std::nullopt;
   }
   KASSERT(conf.primary_cost_function == CostFunction::DPD ||
-          conf.primary_cost_function == CostFunction::IDPD);
+          conf.primary_cost_function == CostFunction::IDPD ||
+          conf.primary_cost_function == CostFunction::IOD);
   auto const& numbering = G.numbering();
   {
     CALI_CXX_MARK_SCOPE("cost_function_communication");
@@ -364,6 +380,16 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf)
     G.keep_orientation(std::move(orientation.is_out_edge));
     return std::nullopt;
   };
+  if (conf.primary_cost_function == CostFunction::IOD) {
+    // exact without the ghosts' out-degrees: no precheck, no out-degree exchange
+    auto cost = with_send(vertex_costs(
+        G, conf, orientation, [](VertexHandle) -> std::uint64_t { return 0; }));
+    if (!exceeds_threshold(cost, threshold, comm, "rank_cost")) {
+      return keep();
+    }
+    profiling::counter_add("rebalanced", 1);
+    return cost;
+  }
   if (conf.rebalance_precheck == RebalancePrecheck::degree_bound) {
     auto const bound =
         with_send(vertex_costs(G, conf, orientation,
