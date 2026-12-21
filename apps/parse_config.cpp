@@ -148,6 +148,17 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                "heads' degrees, and skip preprocessing's degree exchange and "
                "orientation (with --contraction, the in-neighbors move as "
                "well). No effect with cost function N");
+  app.add_flag("--share-neighborhoods", conf.share_neighborhoods,
+               "Global phase: vertices of a rank with the same out-neighbors "
+               "send them once to each rank, with the ids of all of them");
+  app.add_option("--share-min-neighbors", conf.share_min_neighbors,
+                 "--share-neighborhoods: only vertices with at least this many "
+                 "out-neighbors")
+      ->check(CLI::Range(std::size_t{2},
+                         std::numeric_limits<std::size_t>::max()));
+  app.add_flag("--count-messages-only", conf.count_messages_only,
+               "Global phase: build the messages, but count them instead of "
+               "sending them (the triangle count is incomplete)");
 
   add_enum_option(app, "--degree-exchange", conf.degree_exchange);
   app.add_flag("--contraction", conf.contraction,

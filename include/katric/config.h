@@ -291,6 +291,19 @@ struct Config {
   /// move as well (without degrees), for the ghosts' out-edges. No effect with
   /// cost function N, which decides no orientation.
   bool move_out_edges = false;
+  /// Global phase: local vertices with the same N+ send it once to each rank,
+  /// with the ids of all of them (`--share-neighborhoods`); the receiver
+  /// intersects it once and records the triangles of every sender. Web crawls
+  /// have thousands of such vertices next to each other.
+  bool share_neighborhoods = false;
+  /// `--share-neighborhoods`: only those with at least this many out-neighbors
+  /// (`--share-min-neighbors`; one closes no triangle). Short lists save little
+  /// and are most of the search.
+  std::size_t share_min_neighbors = 2;
+  /// Global phase: build every message, but count it instead of sending it
+  /// (`--count-messages-only`): the traffic per rank at many (oversubscribed)
+  /// ranks; the triangle count is incomplete.
+  bool count_messages_only = false;
 
   // Caliper ConfigManager configuration (e.g. "spot"); empty disables Caliper.
   // Output file via caliper_output.

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <ostream>
 #include <ranges>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -72,8 +73,26 @@ public:
     }
   }
 
+  /// record() of the triangles (v, u, w) for every v in `vs`; without
+  /// assertions a single addition.
+  void record_all(std::span<graph::VertexId const> vs, graph::VertexId u,
+                  graph::VertexId w) {
+    if constexpr (KASSERT_ENABLED(kassert::assert::normal)) {
+      for (graph::VertexId const v : vs) {
+        record(Triangle{v, u, w});
+      }
+    } else {
+      count_ += vs.size();
+    }
+  }
+
   /// The triangles found on this rank.
   [[nodiscard]] auto count() const -> std::size_t { return count_; }
+
+  /// The triangles found on this rank (empty without assertions).
+  [[nodiscard]] auto triangles() const -> std::vector<Triangle> const& {
+    return triangles_;
+  }
 
   /// Checks, with assertions enabled, that no triangle was found twice on this
   /// rank. A triangle found on two ranks goes unnoticed here; `--verify`
