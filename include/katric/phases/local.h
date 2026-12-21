@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <span>
@@ -61,6 +62,48 @@ inline void intersect_edge(graph::Graph const& G,
       conf);
 }
 
+/// The work for all edges v -> u, u in `heads`, at once (`--local-flags`):
+/// marks N+(v) in `flags` (indexed by handle, all zero on entry and exit) and
+/// probes each N+(u), with the same lists as intersect_edge(), so the
+/// triangles and wedge checks are the same; `intersection_size_local` counts
+/// d+(v) once plus the probed lists.
+template <typename Heads, typename Between>
+void intersect_tail(graph::Graph const& G,
+                    graph::VertexHandle v,
+                    Heads const& heads,
+                    std::vector<std::uint8_t>& flags,
+                    LocalPhaseCounters& counters,
+                    TriangleCounter& triangles,
+                    Between&& after_head) {
+  // N+(v) whole: a ghost head's list holds only local vertices, and a ghost
+  // v's N+(v) only local ones, so the result equals intersect_edge()'s
+  auto const v_neighbors = G.neighbors(v);
+  for (graph::VertexHandle const w : v_neighbors) {
+    flags[static_cast<std::size_t>(w)] = 1;
+  }
+  counters.intersection_size_local +=
+      static_cast<std::int64_t>(v_neighbors.size());
+  graph::VertexId const v_global = G.global_id(v);
+  for (graph::VertexHandle const u : heads) {
+    auto const u_neighbors = G.is_ghost(v) ? G.local_heads(u) : G.neighbors(u);
+    counters.wedge_checks += static_cast<std::int64_t>(u_neighbors.size());
+    counters.intersection_size_local +=
+        static_cast<std::int64_t>(u_neighbors.size());
+    graph::VertexId const u_global = G.global_id(u);
+    for (graph::VertexHandle const w : u_neighbors) {
+      if (flags[static_cast<std::size_t>(w)] != 0) {
+        counters.triangles++;
+        triangles.record(Triangle{.x = v_global, .y = u_global,
+                                  .z = G.global_id(w)});
+      }
+    }
+    after_head();
+  }
+  for (graph::VertexHandle const w : v_neighbors) {
+    flags[static_cast<std::size_t>(w)] = 0;
+  }
+}
+
 /// The local phase (region `local_phase`): the intersection for every edge
 /// v -> u with both ends local and, if the graph has the ghosts' out-edges
 /// (CETRIC), also for the edges with a ghost end, through the ghosts'
@@ -79,6 +122,9 @@ void local_phase(graph::Graph const& G,
   LocalPhaseCounters counters;
   bool const with_ghosts = G.has_ghost_out_edges();
   std::int64_t next_between = between_work;
+  // `--local-flags`: one byte per local vertex and ghost
+  std::vector<std::uint8_t> flags(
+      conf.local_flags ? G.num_local_vertices() + G.num_ghosts() : 0, 0);
   auto const edge = [&](graph::VertexHandle v, graph::VertexHandle u) {
     intersect_edge(G, conf, v, u, counters, triangles);
     if (counters.intersection_size_local >= next_between) {
@@ -96,6 +142,35 @@ void local_phase(graph::Graph const& G,
     // works
     if (conf.pseudo2core && G.neighbors(v).size() < 2) {
       counters.skipped_nodes++;
+      continue;
+    }
+    if (conf.local_flags) {
+      auto const after_head = [&] {
+        if (counters.intersection_size_local >= next_between) {
+          between();
+          next_between = counters.intersection_size_local + between_work;
+        }
+      };
+      auto const local_heads = G.local_heads(v);
+      if (local_heads.size() >= 2) {
+        intersect_tail(G, v, local_heads, flags, counters, triangles,
+                       after_head);
+      } else {
+        for (graph::VertexHandle const u : local_heads) {
+          edge(v, u);
+        }
+      }
+      if (with_ghosts) {
+        auto const ghost_heads = G.ghost_heads(v);
+        if (ghost_heads.size() >= 2) {
+          intersect_tail(G, v, ghost_heads, flags, counters, triangles,
+                         after_head);
+        } else {
+          for (graph::VertexHandle const u : ghost_heads) {
+            edge(v, u);
+          }
+        }
+      }
       continue;
     }
     for (graph::VertexHandle const u : G.local_heads(v)) {

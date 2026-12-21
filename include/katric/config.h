@@ -280,6 +280,11 @@ struct Config {
   /// of the local phase (`--overlap-poll-work`; ~2.5 ns each on SuperMUC; 4 local
   /// ranks: every 1024 or 16384 elements let the senders stall, 64-256 not)
   std::int64_t overlap_poll_work = 256;
+  /// Local phase: per tail v with at least two heads, mark N+(v) once in a
+  /// flag array over the local vertices and ghosts and probe each head's
+  /// N+(u) (`--local-flags`; work d+(v) + Σ d+(u) instead of the merges'
+  /// Σ (d+(v) + d+(u))). Otherwise every edge is merged.
+  bool local_flags = false;
 
   // Caliper ConfigManager configuration (e.g. "spot"); empty disables Caliper.
   // Output file via caliper_output.

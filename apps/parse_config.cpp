@@ -139,6 +139,10 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "With --overlap-local-phase: poll after this many intersected "
                  "elements of the local phase")
       ->check(CLI::PositiveNumber);
+  app.add_flag("--local-flags", conf.local_flags,
+               "Local phase: mark N+(v) once per tail (with >= 2 heads) in a "
+               "flag array and probe each head's N+(u), instead of merging "
+               "per edge");
 
   add_enum_option(app, "--degree-exchange", conf.degree_exchange);
   app.add_flag("--contraction", conf.contraction,
