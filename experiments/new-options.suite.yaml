@@ -4,8 +4,9 @@
 #   c0 the current defaults (merge, IDPD) as the baseline from the same binary
 #   c1 hash-multi + IOD + local flags + moved out-edges (#18-#21)
 #   c2, c3 c1 + --share-neighborhoods, minimum 2 (the default) / 8 (#22)
-#   c4 c1 + share 8 + replicated hubs (#23)
-#   c5, c6 c1 + share 8 + --primary-send-weight 1 / 5 --tentative-send-split
+#   c4, c5 c1 + share 8 + --primary-send-weight 1 / 5 --tentative-send-split
+# Replicated hubs (#23) are left out: slower at 128 ranks, and at 3072 ranks (messages counted) the tentative split relieved
+# the busiest sender more than any hub budget (volume-hub-words).
 # direct, grid degree exchange, 3 iterations. Limits as final-new (generous: they assume no load balancing).
 # Check first that the graphs are on the machine (misc/webbase-2001.parhip, misc/twitter-2010.parhip). SuperMUC-NG:
 #   just run-supermuc-experiment new-options --min-cores 768 --max-cores 6144 --pack-jobs --pack-name new-options --max-job-time 2h --copy-binary
@@ -51,18 +52,6 @@ config:
     move-out-edges: true
     share-neighborhoods: true
     share-min-neighbors: [2, 8]
-  - algorithm: katric
-    communication-policy: direct
-    degree-exchange: grid
-    iterations: 3
-    max-iteration-time: 600
-    intersection-method: hash-multi
-    primary-cost-function: IOD
-    local-flags: true
-    move-out-edges: true
-    share-neighborhoods: true
-    share-min-neighbors: 8
-    hot-target-selection: hubs
   - algorithm: katric
     communication-policy: direct
     degree-exchange: grid
