@@ -386,18 +386,70 @@ inline void count_hub_saving(graph::Graph const& G,
   profiling::counter_add("hub_saved_volume", static_cast<std::int64_t>(saved));
 }
 
+/// The first global id of each rank's range if `G` were redistributed by
+/// `cost` (mixed with the degrees by `--primary-edge-weight`, as
+/// primary_load_balancing() does): plan_move()'s cut, without moving. A rank
+/// that would get no vertex starts where the next one does. Collective (two
+/// scans, a broadcast and an allreduce of p ids). Needs the ghosts' degrees.
+inline auto tentative_range_starts(graph::Graph const& G, Config const& conf,
+                                   std::span<std::size_t const> cost)
+    -> std::vector<graph::VertexId> {
+  namespace views = kamping::v2::views;
+  auto const comm = G.comm();
+  auto const size = static_cast<std::size_t>(comm.size());
+  std::vector<std::size_t> split_cost(cost.begin(), cost.end());
+  if (conf.primary_edge_weight > 0.0) {
+    std::vector<graph::Degree> degrees;
+    degrees.reserve(G.num_local_vertices());
+    for (graph::VertexHandle const v : G.local_vertices()) {
+      degrees.push_back(G.undirected_degree(v));
+    }
+    split_cost =
+        mix_in_degrees(cost, degrees, conf.primary_edge_weight, comm);
+  }
+  std::uint64_t const local_cost =
+      std::reduce(split_cost.begin(), split_cost.end(), std::uint64_t{0});
+  std::uint64_t total = local_cost;
+  kamping::v2::scan(kamping::v2::inplace, views::ref_single(total), comm);
+  std::uint64_t before = total - local_cost;
+  kamping::v2::bcast(views::ref_single(total), static_cast<int>(size) - 1,
+                     comm);
+  std::size_t const per_pe_cost =
+      std::max<std::size_t>((total + size - 1) / size, 1);
+  constexpr auto none = std::numeric_limits<graph::VertexId>::max();
+  std::vector<graph::VertexId> start(size, none);
+  std::size_t i = 0;
+  for (graph::VertexHandle const v : G.local_vertices()) {
+    auto const dest = std::min<std::size_t>(before / per_pe_cost, size - 1);
+    start[dest] = std::min(start[dest], G.global_id(v));
+    before += split_cost[i++];
+  }
+  static_assert(sizeof(graph::VertexId) == sizeof(std::uint64_t));
+  MPI_Allreduce(MPI_IN_PLACE, start.data(), static_cast<int>(size),
+                MPI_UINT64_T, MPI_MIN, kamping::v2::handle(comm));
+  start[0] = 0;
+  for (std::size_t r = size - 1; r-- > 0;) {
+    start[r] = std::min(start[r], start[r + 1]);
+  }
+  return start;
+}
+
 /// `--primary-send-weight` w: w d+(v) dest(v) for every local vertex v, the
 /// elements v sends in the global phase (its out-neighborhood to each of the
-/// dest(v) ranks owning a cut out-neighbor), with the orientation `o` and the
-/// owners of the current distribution (the final ranges are not known yet;
-/// message trimming is ignored, so it is an upper bound). Neighborhoods need
+/// dest(v) ranks owning a cut out-neighbor), with the orientation `o`. The
+/// owners are those of the current distribution, or with
+/// `--tentative-send-split` those of the split by `cost` alone
+/// (tentative_range_starts(); collective then). Message trimming and shared
+/// neighborhoods are ignored, so it is an upper bound. Neighborhoods need
 /// not be sorted: the ranks seen are marked per vertex. Empty for w = 0 and
 /// for cost functions other than IDPD and IOD (push: v sends; DPD computes at
 /// the tail).
 /// Region `cost_function_evaluation`.
 inline auto send_costs(graph::Graph const& G,
                        Config const& conf,
-                       CostOrientation const& o) -> std::vector<std::size_t> {
+                       CostOrientation const& o,
+                       std::span<std::size_t const> cost)
+    -> std::vector<std::size_t> {
   using graph::VertexHandle;
   if (conf.primary_send_weight <= 0.0 ||
       (conf.primary_cost_function != CostFunction::IDPD &&
@@ -406,6 +458,18 @@ inline auto send_costs(graph::Graph const& G,
   }
   CALI_CXX_MARK_SCOPE("cost_function_evaluation");
   auto const& numbering = G.numbering();
+  std::vector<graph::VertexId> start;
+  if (conf.tentative_send_split) {
+    start = tentative_range_starts(G, conf, cost);
+  }
+  // the rank of u: under the tentative split, or the current owner
+  auto const rank_of = [&](VertexHandle u) -> std::size_t {
+    if (start.empty()) {
+      return static_cast<std::size_t>(G.owner(u));
+    }
+    return static_cast<std::size_t>(
+        std::ranges::upper_bound(start, G.global_id(u)) - start.begin() - 1);
+  };
   constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
   std::vector<std::size_t> last_seen(static_cast<std::size_t>(G.comm().size()),
                                      none);
@@ -413,12 +477,19 @@ inline auto send_costs(graph::Graph const& G,
   std::size_t edge = 0;
   for (VertexHandle const v : G.local_vertices()) {
     std::size_t const index = numbering.to_local_index(v);
+    // a local out-neighbor can move to another rank in the tentative split
+    std::size_t const own = start.empty() ? none : rank_of(v);
     std::uint64_t destinations = 0;
     for (VertexHandle const u : G.local_neighbors(v)) {
-      if (!o.is_out_edge[edge++] || numbering.is_local(u)) {
+      if (!o.is_out_edge[edge++] ||
+          (start.empty() && numbering.is_local(u))) {
         continue;
       }
-      auto& seen = last_seen[static_cast<std::size_t>(G.owner(u))];
+      auto const r = rank_of(u);
+      if (r == own) {
+        continue;
+      }
+      auto& seen = last_seen[r];
       if (seen != index) {
         seen = index;
         ++destinations;
@@ -526,26 +597,32 @@ inline auto costs_if_imbalanced(graph::Graph& G, Config const& conf,
     });
     count_hub_saving(G, orientation, hubs);
   }
-  // --primary-send-weight: the send term, added to both costs below
-  auto const send = send_costs(G, conf, orientation);
-  if (!send.empty()) {
-    profiling::counter_add(
-        "rank_send_cost",
-        static_cast<std::int64_t>(
-            std::reduce(send.begin(), send.end(), std::uint64_t{0})));
-  }
+  // --primary-send-weight: the send term, added to the costs below; its sum
+  // on this rank (of the last cost it was added to) is reported
+  std::uint64_t send_sum = 0;
   auto const with_send = [&](std::vector<std::size_t> cost) {
+    auto const send = send_costs(G, conf, orientation, cost);
+    send_sum = 0;
     for (std::size_t i = 0; i < send.size(); ++i) {
       cost[i] += send[i];
+      send_sum += send[i];
     }
     return cost;
   };
+  auto const report_send = [&] {
+    if (conf.primary_send_weight > 0.0) {
+      profiling::counter_add("rank_send_cost",
+                             static_cast<std::int64_t>(send_sum));
+    }
+  };
   auto const keep = [&]() -> std::optional<std::vector<std::size_t>> {
+    report_send();
     profiling::counter_add("rebalanced", 0);
     G.keep_orientation(std::move(orientation.is_out_edge));
     return std::nullopt;
   };
   auto const move = [&](std::vector<std::size_t> cost) {
+    report_send();
     profiling::counter_add("rebalanced", 1);
     if (moves_out_edges(conf)) {
       G.keep_orientation(std::move(orientation.is_out_edge));

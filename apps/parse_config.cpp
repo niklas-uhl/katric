@@ -92,6 +92,9 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "elements each (0 = the cost alone)")
       ->check(CLI::NonNegativeNumber)
       ->capture_default_str();
+  app.add_flag("--tentative-send-split", conf.tentative_send_split,
+               "With --primary-send-weight: count the ranks under the split "
+               "the cost alone would give, not under the input's distribution");
   app.add_flag("--log-memory", conf.log_memory,
                "Log the peak RSS (max and avg over the ranks, rank of the "
                "max) after the input and each phase; synchronizes the ranks "

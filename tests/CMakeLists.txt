@@ -43,7 +43,7 @@ if(TARGET katric)
   set(expected_rgg2d_1 416390)
   set(example_configs "cetric" "ditric" "ditric-grid" "ditric-dense-exchange" "cetric-grid-exchange"
       "ditric-trimming" "cetric-trimming" "ditric-legacy" "cetric-briefkasten-grid" "ditric-edge-weight"
-      "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight"
+      "ditric-overlap" "cetric-overlap" "ditric-legacy-overlap" "ditric-send-weight" "ditric-send-weight-tentative"
       "ditric-credit-elements" "ditric-cost-only" "ditric-move-out-edges"
       "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "cetric-move-out-edges-new" "cetric-hubs"
       "cetric-hubs-all" "cetric-hubs-all-untrimmed-grid" "ditric-hot-targets"
@@ -116,6 +116,10 @@ if(TARGET katric)
   # always redistribute, by IDPD plus the send term
   set(args_ditric-send-weight --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IDPD
                               --rebalance-threshold 0 --primary-send-weight 5)
+  # with IOD, the tentative split and moved out-edges
+  set(args_ditric-send-weight-tentative --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --primary-cost-function IOD
+                                        --rebalance-threshold 0 --move-out-edges --primary-send-weight 5
+                                        --tentative-send-split)
   # the local phase inside the global phase (BriefKAsten direct / grid, legacy queue)
   set(args_ditric-overlap --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --overlap-local-phase)
   set(args_cetric-overlap --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml --overlap-local-phase

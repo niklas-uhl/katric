@@ -1,0 +1,33 @@
+# Does a send term counted under a tentative split (--primary-send-weight w --tentative-send-split) relieve the busiest
+# sender at 3072 ranks? Without it (volume-shared, edge weight 0.25) uk-2007-05 and webbase have senders at 62x / 39x the
+# average; a higher edge weight did not help (volume-edge-weight). Oversubscribed on one node; the messages are counted,
+# not sent, so the times mean nothing. hash-multi + IOD + local flags + moved out-edges + --share-neighborhoods (minimum 8),
+# w = 1 / 5. DiTriC, direct, 1 iteration. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment volume-tentative --cores 3072 --copy-binary --pack-jobs --pack-name volume-tentative
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: volume-tentative
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: identical-neighborhoods
+input_settings:
+  typermat: {min_cores: 100000}
+  twitter: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    primary-send-weight: [1, 5]
+    tentative-send-split: true
+    count-messages-only: true
+    iterations: 1

@@ -146,7 +146,8 @@ TEST_P(LoadBalancing, SendCosts) {
     auto graph                 = katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD);
     graph.exchange_ghost_degrees(conf.degree_exchange, katric::MessageTag::CostFunction);
     auto const orientation = katric::cost_orientation(graph);
-    auto const send        = katric::send_costs(graph, conf, orientation);
+    std::vector<std::size_t> const cost(last - first, 1);
+    auto const send        = katric::send_costs(graph, conf, orientation, cost);
     ASSERT_EQ(send.size(), last - first);
     for (auto v = first; v < last; ++v) {
         std::size_t      out_degree = 0;
@@ -165,10 +166,68 @@ TEST_P(LoadBalancing, SendCosts) {
         EXPECT_EQ(send[v - first], out_degree * destinations) << "vertex " << v;
     }
     conf.primary_cost_function = katric::CostFunction::DPD;
-    EXPECT_TRUE(katric::send_costs(graph, conf, orientation).empty());
+    EXPECT_TRUE(katric::send_costs(graph, conf, orientation, cost).empty());
     conf.primary_cost_function = katric::CostFunction::IDPD;
     conf.primary_send_weight   = 0.0;
-    EXPECT_TRUE(katric::send_costs(graph, conf, orientation).empty());
+    EXPECT_TRUE(katric::send_costs(graph, conf, orientation, cost).empty());
+}
+
+// --tentative-send-split: the ranges are those plan_move() cuts for the same (mixed) cost, and the send term counts
+// the ranks of v's out-neighbors under them, other than v's own (a local out-neighbor may move away).
+TEST_P(LoadBalancing, TentativeSendSplit) {
+    auto const key           = [&](VertexId v) { return std::pair(G_full[v].size(), v); };
+    auto const [first, last] = G.vertex_range;
+    katric::Config conf;
+    conf.primary_cost_function = katric::CostFunction::IOD;
+    conf.primary_send_weight   = 1.0;
+    conf.tentative_send_split  = true;
+    auto graph                 = katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD);
+    graph.exchange_ghost_degrees(conf.degree_exchange, katric::MessageTag::CostFunction);
+    auto const orientation = katric::cost_orientation(graph);
+    // uneven costs, so that the ranges move: the vertex's degree squared
+    std::vector<std::size_t> cost;
+    std::vector<katric::graph::Degree> degrees;
+    for (auto v = first; v < last; ++v) {
+        cost.push_back(G_full[v].size() * G_full[v].size() + 1);
+        degrees.push_back(G_full[v].size());
+    }
+    for (double const edge_weight: {0.0, 0.25}) {
+        conf.primary_edge_weight = edge_weight;
+        auto const start         = katric::tentative_range_starts(graph, conf, cost);
+        auto const mixed = edge_weight > 0.0 ? katric::mix_in_degrees(cost, degrees, edge_weight, graph.comm()) : cost;
+        auto const move  = katric::plan_move(degrees, mixed, 1, graph.comm());
+        std::vector<VertexId> firsts(static_cast<std::size_t>(graph.comm().size()));
+        std::vector<VertexId> lasts(firsts.size());
+        MPI_Allgather(&move.vertex_range.first, 1, MPI_UINT64_T, firsts.data(), 1, MPI_UINT64_T, MPI_COMM_WORLD);
+        MPI_Allgather(&move.vertex_range.second, 1, MPI_UINT64_T, lasts.data(), 1, MPI_UINT64_T, MPI_COMM_WORLD);
+        ASSERT_EQ(start.size(), firsts.size());
+        for (std::size_t r = 0; r < firsts.size(); ++r) {
+            if (firsts[r] < lasts[r]) {
+                EXPECT_EQ(start[r], firsts[r]) << "rank " << r << ", edge weight " << edge_weight;
+            }
+        }
+        auto const rank_of = [&](VertexId u) {
+            return static_cast<std::size_t>(std::ranges::upper_bound(firsts, u) - firsts.begin() - 1);
+        };
+        auto const send = katric::send_costs(graph, conf, orientation, cost);
+        ASSERT_EQ(send.size(), last - first);
+        for (auto v = first; v < last; ++v) {
+            std::size_t              out_degree = 0;
+            std::vector<std::size_t> ranks;
+            for (auto const& e: G_full[v]) {
+                if (!(key(v) < key(e.head))) {
+                    continue;
+                }
+                ++out_degree;
+                if (rank_of(e.head) != rank_of(v)) {
+                    ranks.push_back(rank_of(e.head));
+                }
+            }
+            std::ranges::sort(ranks);
+            auto const destinations = static_cast<std::size_t>(std::ranges::unique(ranks).begin() - ranks.begin());
+            EXPECT_EQ(send[v - first], out_degree * destinations) << "vertex " << v << ", edge weight " << edge_weight;
+        }
+    }
 }
 
 // --rebalance-threshold: above the cost's max/avg the input graph comes back as it was, with its degrees (so that
