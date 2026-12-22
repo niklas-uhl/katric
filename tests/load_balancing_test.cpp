@@ -315,6 +315,34 @@ TEST_P(LoadBalancing, HubsChargedToSenders) {
     }
 }
 
+// --hub-budget-words W: the hubs' lists (d+(u) + 2 words each) fit W, whatever --hub-budget says, and a larger W
+// selects at least as many hubs.
+TEST_P(LoadBalancing, HubBudgetWords) {
+    katric::Config conf;
+    conf.primary_cost_function = katric::CostFunction::IOD;
+    conf.hot_target_selection  = katric::HotTargetSelection::hubs;
+    conf.hub_budget            = 100.0;
+    auto graph = katric::graph::Graph::from_kagen(G, MPI_COMM_WORLD);
+    graph.exchange_ghost_degrees(conf.degree_exchange, katric::MessageTag::CostFunction);
+    auto const orientation = katric::cost_orientation(graph);
+    std::size_t last_hubs  = 0;
+    for (std::uint64_t const words: {1, 8, 64, 1024}) {
+        conf.hub_budget_words = words;
+        auto const hubs = katric::gather_hubs(graph, conf, [&](std::size_t edge) -> bool {
+            return orientation.is_out_edge[edge];
+        });
+        std::uint64_t used  = 0;
+        std::size_t   count = 0;
+        hubs.for_each([&](VertexId, auto neighbors) {
+            used += neighbors.size() + 2;
+            ++count;
+        });
+        EXPECT_LE(used, words);
+        EXPECT_GE(count, last_hubs);
+        last_hubs = count;
+    }
+}
+
 // --primary-edge-weight: mix_in_degrees() gives each vertex (1 - b) cost/C + b degree/M, scaled to 2^60; with b = 0.5
 // and the cost of vertex v being v % 7 (some zero), compared with the same formula on the full graph. Then the whole
 // load balancing with it: every vertex and edge arrives once.
