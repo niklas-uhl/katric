@@ -1,0 +1,31 @@
+# Smoke test before the real-cluster batch: the hub arms of new-options (c6, DiTriC) and new-options-cetric (c4, CETRIC)
+# on real graphs: sharing (minimum 8) + --primary-send-weight 5 --tentative-send-split + hubs with --hub-budget-words
+# 250000. Checks the triangle counts and times them at 128 ranks. hash-multi + IOD + local flags + moved out-edges, direct,
+# 2 iterations. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment hub-arms-check --cores 128 --copy-binary --pack-jobs --pack-name hub-arms-check
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: hub-arms-check
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: identical-neighborhoods
+config:
+  - algorithm: katric
+    contraction: [false, true]
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    primary-send-weight: 5
+    tentative-send-split: true
+    hot-target-selection: hubs
+    hub-budget-words: 250000
+    iterations: 2
