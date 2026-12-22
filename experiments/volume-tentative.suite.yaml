@@ -1,5 +1,5 @@
 # Does a send term counted under a tentative split (--primary-send-weight w --tentative-send-split) relieve the busiest
-# sender at 3072 ranks? Without it (volume-shared, edge weight 0.25) uk-2007-05 and webbase have senders at 62x / 39x the
+# sender at 3072 ranks, and does it create one where there was none (twitter)? Without it (volume-shared, edge weight 0.25) uk-2007-05 and webbase have senders at 62x / 39x the
 # average; a higher edge weight did not help (volume-edge-weight). Oversubscribed on one node; the messages are counted,
 # not sent, so the times mean nothing. hash-multi + IOD + local flags + moved out-edges + --share-neighborhoods (minimum 8),
 # w = 1 / 5. DiTriC, direct, 1 iteration. Institute cluster (liskov, 128 cores):
@@ -16,7 +16,6 @@ graphs:
   - import: identical-neighborhoods
 input_settings:
   typermat: {min_cores: 100000}
-  twitter: {min_cores: 100000}
 config:
   - algorithm: katric
     communication-policy: direct
