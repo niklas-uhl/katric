@@ -175,6 +175,10 @@ auto parse_config(std::span<char*> argv, kamping::v2::comm_view comm)
                  "--hot-target-selection hubs: replicate out-neighborhoods up "
                  "to this fraction of the average number of out-edges per rank")
       ->check(CLI::NonNegativeNumber);
+  app.add_option("--hub-budget-words", conf.hub_budget_words,
+                 "--hot-target-selection hubs: replicate out-neighborhoods up "
+                 "to this many words, whatever the number of ranks (0 = "
+                 "--hub-budget)");
   app.add_flag("--count-messages-only", conf.count_messages_only,
                "Global phase: build the messages, but count them instead of "
                "sending them (the triangle count is incomplete)");

@@ -51,7 +51,8 @@ if(TARGET katric)
       "ditric-share" "ditric-share-untrimmed-grid" "ditric-share-legacy" "ditric-share-new" "cetric-share"
       "ditric-hot-targets" "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid"
       "ditric-hubs-overlap" "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all"
-      "cetric-hubs" "cetric-hubs-all" "cetric-hubs-all-untrimmed-grid" "ditric-share-hubs")
+      "cetric-hubs" "cetric-hubs-all" "cetric-hubs-all-untrimmed-grid" "ditric-share-hubs"
+      "ditric-hubs-words")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
   set(args_ditric --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml)
   set(args_ditric-grid --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --config
@@ -123,6 +124,7 @@ if(TARGET katric)
                            --local-flags --intersection-method hash-multi)
   set(args_ditric-hubs-no-cost ${args_ditric-hubs} --primary-cost-function none)
   set(args_ditric-hubs-all ${args_ditric-hubs} --hub-budget 100)
+  set(args_ditric-hubs-words ${args_ditric-hubs} --hub-budget-words 64)
   set(args_ditric-share-hubs ${args_ditric-share-new} --hot-target-selection hubs)
   # BriefKAsten's credits counted in elements (v0.5.0's unit) instead of buffers, small buffers
   set(args_ditric-credit-elements --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --credit-unit-elements

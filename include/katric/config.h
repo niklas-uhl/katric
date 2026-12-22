@@ -319,6 +319,10 @@ struct Config {
   /// out-edges per rank.
   HotTargetSelection hot_target_selection = HotTargetSelection::load;
   double hub_budget = 0.1;
+  /// `--hub-budget-words` W > 0: the budget is W words, whatever the number of
+  /// ranks (a budget relative to the out-edges per rank halves the hubs when
+  /// the ranks double, while the targets that need them stay the same)
+  std::uint64_t hub_budget_words = 0;
   /// Global phase: build every message, but count it instead of sending it
   /// (`--count-messages-only`): the traffic per rank at many (oversubscribed)
   /// ranks; the triangle count is incomplete.
