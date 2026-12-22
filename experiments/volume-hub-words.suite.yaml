@@ -1,0 +1,47 @@
+# Hubs with a budget in words that does not shrink with the ranks (--hub-budget-words): with --hub-budget 0.1 (of the
+# average out-edges per rank) the hubs relieved uk-2007-05's busiest sender at 1536 ranks but not at 3072, where it needed
+# about 2e5 words (volume-hub-budget). With --share-neighborhoods (minimum 8), budget 2.5e5 / 1e6 words, and 2.5e5 with
+# --primary-send-weight 5 --tentative-send-split. Oversubscribed on one node; the messages are counted, not sent, so the
+# times mean nothing. hash-multi + IOD + local flags + moved out-edges, DiTriC, direct, 1 iteration. Institute cluster:
+#   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment volume-hub-words --cores 3072 --copy-binary --pack-jobs --pack-name volume-hub-words
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: volume-hub-words
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 10m
+graphs:
+  - import: identical-neighborhoods
+input_settings:
+  typermat: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    hot-target-selection: hubs
+    hub-budget-words: [250000, 1000000]
+    count-messages-only: true
+    iterations: 1
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    hot-target-selection: hubs
+    hub-budget-words: 250000
+    primary-send-weight: 5
+    tentative-send-split: true
+    count-messages-only: true
+    iterations: 1

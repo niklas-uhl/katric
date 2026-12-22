@@ -1,0 +1,44 @@
+# Scrambled R-MAT (weak, 2^16 vertices per rank) at 3072 ranks with --share-neighborhoods (minimum 8): without and with
+# --primary-send-weight 5 --tentative-send-split. Does the send term change a graph without heavy senders? Oversubscribed
+# on one node; the messages are counted, not sent, so the times mean nothing. hash-multi + IOD + local flags + moved
+# out-edges, DiTriC, direct, 1 iteration. Institute cluster (liskov, 128 cores):
+#   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment volume-rmat-tentative --cores 3072 --copy-binary --pack-jobs --pack-name volume-rmat-tentative
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: volume-rmat-tentative
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 15m
+graphs:
+  - import: identical-neighborhoods
+input_settings:
+  webbase: {min_cores: 100000}
+  twitter: {min_cores: 100000}
+  uk-2007: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    count-messages-only: true
+    iterations: 1
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    primary-send-weight: 5
+    tentative-send-split: true
+    count-messages-only: true
+    iterations: 1

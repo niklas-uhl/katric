@@ -48,7 +48,7 @@ if(TARGET katric)
       "ditric-move-out-edges-untrimmed" "cetric-move-out-edges" "cetric-move-out-edges-new" "cetric-hubs"
       "cetric-hubs-all" "cetric-hubs-all-untrimmed-grid" "ditric-hot-targets"
       "ditric-hot-targets-untrimmed-grid" "ditric-hubs" "ditric-hubs-untrimmed-grid" "ditric-hubs-overlap"
-      "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all"
+      "ditric-hubs-move-out-edges" "ditric-hubs-iod" "ditric-hubs-no-cost" "ditric-hubs-all" "ditric-hubs-words"
       "ditric-share" "ditric-share-untrimmed-grid" "ditric-share-legacy" "ditric-share-new" "ditric-share-hubs"
       "cetric-share")
   set(args_cetric --config ${PROJECT_SOURCE_DIR}/configs/cetric.toml)
@@ -99,6 +99,7 @@ if(TARGET katric)
                            --local-flags --intersection-method hash-multi)
   set(args_ditric-hubs-no-cost ${args_ditric-hubs} --primary-cost-function none)
   set(args_ditric-hubs-all ${args_ditric-hubs} --hub-budget 100)
+  set(args_ditric-hubs-words ${args_ditric-hubs} --hub-budget-words 64)
   # equal neighborhoods sent once (small buffers: groups split over several messages)
   set(args_ditric-share --config ${PROJECT_SOURCE_DIR}/configs/ditric.toml --share-neighborhoods --buffer-size 256
                         --share-min-neighbors 10)

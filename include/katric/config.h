@@ -364,6 +364,10 @@ struct Config {
   /// out-edges per rank.
   HotTargetSelection hot_target_selection = HotTargetSelection::load;
   double hub_budget = 0.1;
+  /// `--hub-budget-words` W > 0: the budget is W words, whatever the number of
+  /// ranks (a budget relative to the out-edges per rank halves the hubs when
+  /// the ranks double, while the targets that need them stay the same)
+  std::uint64_t hub_budget_words = 0;
   /// Per-rank counters of the handling work replication could move
   /// (`--hot-target-diagnostics`, see hot_target_diagnostics()).
   bool hot_target_diagnostics = false;

@@ -323,7 +323,8 @@ struct HubLists {
 /// rank waits for another one's graph build or local phase.
 /// The hubs are all vertices of in-degree >= t, for the smallest t
 /// with which the replicated lists (d+(u) entries plus a header of 2 words
-/// each) fit `--hub-budget` x the average number of out-edges per rank; t by
+/// each) fit `--hub-budget` x the average number of out-edges per rank (or
+/// `--hub-budget-words` words, if set); t by
 /// binary search, one allreduce per step. Counters: `hubs`, `hub_entries`
 /// (their d+) and `hub_in_edges` (their in-edges) of this rank.
 template <typename IsOutEdge>
@@ -370,8 +371,11 @@ auto gather_hubs(graph::Graph const& G, Config const& conf,
       candidates.empty() ? 0 : candidates[0].in_degree;
   MPI_Allreduce(MPI_IN_PLACE, &num_edges, 1, MPI_UINT64_T, MPI_SUM, comm);
   MPI_Allreduce(MPI_IN_PLACE, &max_in_degree, 1, MPI_UINT64_T, MPI_MAX, comm);
-  double const budget = conf.hub_budget * static_cast<double>(num_edges) /
-                        static_cast<double>(G.comm().size());
+  double const budget =
+      conf.hub_budget_words > 0
+          ? static_cast<double>(conf.hub_budget_words)
+          : conf.hub_budget * static_cast<double>(num_edges) /
+                static_cast<double>(G.comm().size());
   // the smallest threshold that fits: `high` always does (no vertex)
   std::uint64_t low = 1;
   std::uint64_t high = max_in_degree + 1;
