@@ -5,8 +5,10 @@
 #   c1 hash-multi + IOD + local flags + moved out-edges (#18-#21)
 #   c2, c3 c1 + --share-neighborhoods, minimum 2 (the default) / 8 (#22)
 #   c4, c5 c1 + share 8 + --primary-send-weight 1 / 5 --tentative-send-split
-# Replicated hubs (#23) are left out: slower at 128 ranks, and at 3072 ranks (messages counted) the tentative split relieved
-# the busiest sender more than any hub budget (volume-hub-words).
+#   c6 c5 + replicated hubs (#23) with a fixed budget of 2.5e5 words (--hub-budget-words): at 3072 ranks (messages counted,
+#      volume-hub-words) they cut the messages of the busiest sender by ~45 % (uk, twitter) and all messages by 15-28 %,
+#      on top of the split -56 / -45 / -28 % (uk / twitter / webbase) vs the split alone; slower at 128 ranks, but the
+#      per-message costs grow with the scale. The destination ranks per rank stay the same.
 # direct, grid degree exchange, 3 iterations. Limits as final-new (generous: they assume no load balancing).
 # Check first that the graphs are on the machine (misc/webbase-2001.parhip, misc/twitter-2010.parhip). SuperMUC-NG:
 #   just run-supermuc-experiment new-options --min-cores 768 --max-cores 6144 --pack-jobs --pack-name new-options --max-job-time 2h --copy-binary
@@ -65,3 +67,18 @@ config:
     share-min-neighbors: 8
     primary-send-weight: [1, 5]
     tentative-send-split: true
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    primary-send-weight: 5
+    tentative-send-split: true
+    hot-target-selection: hubs
+    hub-budget-words: 250000
