@@ -1,7 +1,10 @@
 # CETRIC with the options of PRs #18-#23 and --tentative-send-split on a real cluster, the companion of new-options (same
 # binary, inputs and limits). Arms: c0 the current defaults; c1 hash-multi + IOD + local flags + moved out-edges (with the
 # in-neighbors); c2 c1 + --share-neighborhoods (minimum 8); c3 c2 + --primary-send-weight 5 --tentative-send-split.
-# Hubs left out: with CETRIC they overloaded one rank on uk-2007-05 at 128 ranks. SuperMUC-NG:
+# c4 c3 + replicated hubs with a fixed budget of 2.5e5 words (--hub-budget-words). At 128 ranks CETRIC + hubs (relative
+# budget) cut uk-2007-05's volume by 40 % (6.5e8 -> 3.9e8 ids) but overloaded one rank (29.6 vs 19.9 s):
+# the split saw either the local or the replicated work right, not both; whether that holds at scale is part of the
+# question. SuperMUC-NG:
 #   just run-supermuc-experiment new-options-cetric --min-cores 768 --max-cores 6144 --pack-jobs --pack-name new-options-cetric --max-job-time 2h --copy-binary
 name: new-options-cetric
 executable: apps/katric
@@ -62,3 +65,19 @@ config:
     share-min-neighbors: 8
     primary-send-weight: 5
     tentative-send-split: true
+  - algorithm: katric
+    contraction: true
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    primary-send-weight: 5
+    tentative-send-split: true
+    hot-target-selection: hubs
+    hub-budget-words: 250000
