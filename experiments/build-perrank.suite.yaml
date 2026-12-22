@@ -1,0 +1,35 @@
+# What makes the slowest rank's graph build after the move and its local phase slow? Per-rank timers and counters (Caliper
+# recorder) for twitter and uk-2007-05 at 128 ranks: at 36.6 / 15.4 s total, build_graph takes 4.4 / 1.8 s on the slowest
+# rank vs 0.9 s on average, the local phase 4.0 / 5.8 s vs 0.9 / 2.6 s (tentative-split_walk, sharing on, no split).
+# hash-multi + IOD + local flags + moved out-edges + --share-neighborhoods (minimum 8), DiTriC, direct, 2 iterations.
+# The recorder directory must exist before the job (Caliper does not create it). Institute cluster (liskov, 128 cores):
+#   mkdir -p $HOME/katric/build-perrank
+#   BUILD_DIR=$HOME/katric/build-liskov-share just run-i10-experiment build-perrank --cores 128 --copy-binary --pack-jobs --pack-name build-perrank
+#   sbatch -p liskov --exclusive -N 1 -n 128 --ntasks-per-core=1 <jobfile>
+name: build-perrank
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: identical-neighborhoods
+input_settings:
+  typermat: {min_cores: 100000}
+  webbase: {min_cores: 100000}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    iterations: 2
+    ENV:
+      CALI_SERVICES_ENABLE: aggregate,event,mpi,recorder,timer
+      CALI_AGGREGATE_KEY: prop:nested,mpi.rank,counter.name
+      CALI_RECORDER_DIRECTORY: /nfs/home/nuhl/katric/build-perrank
