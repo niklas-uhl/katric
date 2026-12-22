@@ -439,7 +439,8 @@ inline auto tentative_range_starts(graph::Graph const& G, Config const& conf,
 /// dest(v) ranks owning a cut out-neighbor), with the orientation `o`. The
 /// owners are those of the current distribution, or with
 /// `--tentative-send-split` those of the split by `cost` alone
-/// (tentative_range_starts(); collective then). Message trimming and shared
+/// (tentative_range_starts(); collective then; one walk over the local
+/// vertices and one over the ghosts, both in global-id order). Message trimming and shared
 /// neighborhoods are ignored, so it is an upper bound. Neighborhoods need
 /// not be sorted: the ranks seen are marked per vertex. Empty for w = 0 and
 /// for cost functions other than IDPD and IOD (push: v sends; DPD computes at
@@ -458,17 +459,29 @@ inline auto send_costs(graph::Graph const& G,
   }
   CALI_CXX_MARK_SCOPE("cost_function_evaluation");
   auto const& numbering = G.numbering();
-  std::vector<graph::VertexId> start;
+  // with --tentative-send-split: the rank of every local vertex and ghost
+  // (by handle) under the tentative split, in one walk over each, as both are
+  // in global-id order
+  std::vector<std::uint32_t> tentative;
   if (conf.tentative_send_split) {
-    start = tentative_range_starts(G, conf, cost);
+    auto const start = tentative_range_starts(G, conf, cost);
+    tentative.resize(G.num_local_vertices() + G.num_ghosts());
+    auto const label = [&](auto handles) {
+      std::size_t r = 0;
+      for (VertexHandle const u : handles) {
+        auto const id = G.global_id(u);
+        while (r + 1 < start.size() && start[r + 1] <= id) {
+          ++r;
+        }
+        tentative[static_cast<std::size_t>(u)] = static_cast<std::uint32_t>(r);
+      }
+    };
+    label(G.local_vertices());
+    label(G.ghosts());
   }
-  // the rank of u: under the tentative split, or the current owner
   auto const rank_of = [&](VertexHandle u) -> std::size_t {
-    if (start.empty()) {
-      return static_cast<std::size_t>(G.owner(u));
-    }
-    return static_cast<std::size_t>(
-        std::ranges::upper_bound(start, G.global_id(u)) - start.begin() - 1);
+    return tentative.empty() ? static_cast<std::size_t>(G.owner(u))
+                             : tentative[static_cast<std::size_t>(u)];
   };
   constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
   std::vector<std::size_t> last_seen(static_cast<std::size_t>(G.comm().size()),
@@ -478,11 +491,11 @@ inline auto send_costs(graph::Graph const& G,
   for (VertexHandle const v : G.local_vertices()) {
     std::size_t const index = numbering.to_local_index(v);
     // a local out-neighbor can move to another rank in the tentative split
-    std::size_t const own = start.empty() ? none : rank_of(v);
+    std::size_t const own = tentative.empty() ? none : rank_of(v);
     std::uint64_t destinations = 0;
     for (VertexHandle const u : G.local_neighbors(v)) {
       if (!o.is_out_edge[edge++] ||
-          (start.empty() && numbering.is_local(u))) {
+          (tentative.empty() && numbering.is_local(u))) {
         continue;
       }
       auto const r = rank_of(u);
