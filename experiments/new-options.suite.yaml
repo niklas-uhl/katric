@@ -1,0 +1,78 @@
+# The options of PRs #18-#23 and --tentative-send-split (exp/send-diagnostics) on a real cluster, DiTriC, from one binary
+# (all are on exp/send-diagnostics, off by default). Single-node measurements (notes/final-batch.md) could not show what
+# they do over a network. Arms:
+#   c0 the current defaults (merge, IDPD) as the baseline from the same binary
+#   c1 hash-multi + IOD + local flags + moved out-edges (#18-#21)
+#   c2, c3 c1 + --share-neighborhoods, minimum 2 (the default) / 8 (#22)
+#   c4 c1 + share 8 + replicated hubs (#23)
+#   c5, c6 c1 + share 8 + --primary-send-weight 1 / 5 --tentative-send-split
+# direct, grid degree exchange, 3 iterations. Limits as final-new (generous: they assume no load balancing).
+# Check first that the graphs are on the machine (misc/webbase-2001.parhip, misc/twitter-2010.parhip). SuperMUC-NG:
+#   just run-supermuc-experiment new-options --min-cores 768 --max-cores 6144 --pack-jobs --pack-name new-options --max-job-time 2h --copy-binary
+name: new-options
+executable: apps/katric
+output_path_option_name: caliper-output
+threads_option_name: num-threads
+ncores: node-size-pow2
+threads_per_rank: [1]
+time_limit: 5m
+graphs:
+  - import: new-options
+input_settings:
+  rmat_n16: {time_limit: {48: 3m, 384: 4m, 768: 5m, 1536: 7m, 3072: 12m, 6144: 20m, 12288: 40m}}
+  rmat_n26: {time_limit: {96: 30m, 192: 15m, 384: 8m, 768: 5m, 6144: 8m, 12288: 15m}, min_cores: 96}
+  webbase: {time_limit: {96: 10m, 384: 5m}, min_cores: 96}
+  friendster: {time_limit: {192: 15m, 384: 10m, 768: 6m, 12288: 8m}, min_cores: 192}
+  twitter: {time_limit: {192: 40m, 384: 20m, 768: 12m, 3072: 10m}, min_cores: 192}
+  uk-2007: {time_limit: {384: 20m, 768: 12m, 1536: 10m}, min_cores: 384}
+config:
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: [2, 8]
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    hot-target-selection: hubs
+  - algorithm: katric
+    communication-policy: direct
+    degree-exchange: grid
+    iterations: 3
+    max-iteration-time: 600
+    intersection-method: hash-multi
+    primary-cost-function: IOD
+    local-flags: true
+    move-out-edges: true
+    share-neighborhoods: true
+    share-min-neighbors: 8
+    primary-send-weight: [1, 5]
+    tentative-send-split: true
