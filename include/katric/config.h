@@ -156,13 +156,17 @@ struct Config {
   /// -19 %; R-MAT and RHG do not rebalance at 576 or 3072, so no change there
   /// (edge-weight-check)
   double primary_edge_weight = 0.25;
-  /// IDPD only: adds w d+(v) dest(v) to each vertex's cost, the elements v
-  /// sends in the global phase (N+(v) to each of the dest(v) ranks holding a
-  /// cut out-neighbor, under the input's distribution; without trimming), with
-  /// w the cost of a sent element in intersected elements
-  /// (`--primary-send-weight`; uk-2007-05 at 576: ~15 ns vs ~2.5-3.5 ns, so ~5).
-  /// 0 = IDPD alone
+  /// IDPD and IOD only: adds w d+(v) dest(v) to each vertex's cost, the
+  /// elements v sends in the global phase (N+(v) to each of the dest(v) ranks
+  /// holding a cut out-neighbor, under the input's distribution; without
+  /// trimming), with w the cost of a sent element in intersected elements
+  /// (`--primary-send-weight`; uk-2007-05 at 576: ~15 ns vs ~2.5-3.5 ns, so
+  /// ~5). 0 = the cost alone
   double primary_send_weight = 0.0;
+  /// With `--primary-send-weight`: count dest(v) under the split that the cost
+  /// alone would give (`--tentative-send-split`), not under the input's
+  /// distribution, where a vertex's out-neighbors often sit on few ranks
+  bool tentative_send_split = false;
   /// Log the peak RSS (max, avg, rank of the max) after each phase
   /// (`--log-memory`, katric/memory_log.h)
   bool log_memory = false;
